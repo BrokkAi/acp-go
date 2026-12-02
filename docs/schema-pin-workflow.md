@@ -91,7 +91,11 @@ schema crate or when the Rust SDK moves its exact pin.
      `$anchor`, a root `allOf`, `x-methods`, `x-state`, and `x-scope`: the
      first is enforced by hand-written Rust `Deserialize` impls
      (`propertyNameDefs`), and the others validate the JSON-RPC envelope or
-     describe state for documentation and add no Rust types. A list with
+     describe state for documentation and add no Rust types. The v2
+     artifacts also add a `pattern` (`"^_"`, on extension method names in
+     the envelope) and an `if`/`then` on `Error` (the `data` shape of
+     `-32022`); Rust holds that `data` as an `Option<Value>` with
+     `DefaultOnError` and checks neither. A list with
      `minItems` and a def with `propertyNames` fail generation until
      `minItemsFields` and `propertyNameDefs` list them;
    - map types. A v1 map field fails generation until `v1MapFields` names
@@ -237,8 +241,11 @@ checked at generation:
 - `nonZeroFields`: integers Rust decodes as `NonZero` (v2
   `ToolCallLocation.line`, and v2 `TerminalSize.cols` and `rows` since schema
   crate 1.20), whose errors expect ``a nonzero u16``.
-- `minItemsFields`: every list whose schema states `minItems`, with the
-  error of the ones Rust enforces. An unlisted bounded list fails generation.
+- `minItemsFields`: every list property whose schema states `minItems`,
+  with the error of the ones Rust enforces. An unlisted bounded list
+  property fails generation. Bounds inside a union's arms (the `anyOf` of
+  `SessionConfigSelectOptions`) are not checked; Rust does not enforce them,
+  and the encode cases capture an empty list accepted.
 - `v1MapFields`: the Rust map type of every v1 map field (`BTreeMap`,
   `HashMap`, or `IndexMap`).
 - `v1SortedOpenVariants` and `v1OrderedOpenVariants`: whether the Rust

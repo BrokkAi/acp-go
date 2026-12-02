@@ -67,9 +67,10 @@ the recaptured Rust decode and encode outcomes pass in all four.
   of a custom state update, stop reason, and cursor anchor. The v1 types that
   were stable before 1.20 keep their sorted maps, as in Rust.
 - **Breaking (API):** the fields holding those maps are a
-  `jsonvalue.IndexMap` instead of a Go map: `schema/v2`
-  `ElicitationSchema.Properties`, `ElicitationAcceptAction.Content`, and
-  `IdleStateUpdate.StopReasonFields`; `schema/unstable` and
+  `jsonvalue.IndexMap` instead of a Go map: `schema/v2` and
+  `schema/v2/unstable` `ElicitationSchema.Properties`,
+  `ElicitationAcceptAction.Content`, and `IdleStateUpdate.StopReasonFields`;
+  `schema/unstable` and
   `schema/v2/unstable` `SetProviderRequest.Headers`; and `schema/unstable`
   `IdleStateUpdate.StopReasonFields`. `acpv2.AcceptElicitation` takes an
   ordered map, and `acpv2.WorkResult.StopReasonFields` is one.
@@ -92,10 +93,14 @@ the recaptured Rust decode and encode outcomes pass in all four.
     Rust 5.4, and the Go decoders accepted it;
   - a multi-select `items` whose `type` does not select its form: `"string"`
     needs `enum`, another `type` is the unknown form, and only a value
-    without `type` is the titled `anyOf` form.
-- **Breaking (API):** draft-v2 `CompactionUpdate.Status` is a patch field,
-  `Nullable[CompactionStatus]`: an update may leave it out, and `null` resets
-  it to `in_progress`. `acpv2.UpdateProjection` keeps the stored status when
+    without `type` is the titled `anyOf` form. Rust's hand-written
+    `Deserialize` reads only an object, so the positional array form and a
+    numeric tag no longer decode either.
+- **Breaking (API):** draft-v2 `CompactionUpdate.Status` (in `schema/v2`
+  and `schema/v2/unstable`) is a patch field, `Nullable[CompactionStatus]`:
+  an update may leave it out, `null` resets it to `in_progress`, and a
+  malformed status reads as not reported instead of failing the update, as
+  in Rust. `acpv2.UpdateProjection` keeps the stored status when
   an update omits it and stores `in_progress` for `null`.
 - **Breaking (wire):** draft-v2 `usage_update` `_meta` is a metadata patch.
   An explicit `null` is kept and written, and `acpv2.UpdateProjection`
@@ -112,7 +117,9 @@ the recaptured Rust decode and encode outcomes pass in all four.
 - **Breaking (API):** the v1 subagent update senders move out of `unstable`
   into `agent` (see Added), because subagents are stable in v1 since schema
   crate 1.20. They take the stable `schema` types, so a state built with
-  them cannot carry the idle `usage`, which is still unstable; behavior is
+  them cannot carry the idle `usage`, which is still unstable; to keep
+  sending it, pass an unstable `SessionNotification` to
+  `agent.Client.Notify`, which checks the capability as before. Behavior is
   otherwise unchanged. `unstable.SubagentsClientCapabilities` and
   `unstable.AdvertisesSubagents` are removed: `acp.Capabilities.Subagents`
   and the request's `ClientCapabilities.Subagents` express both.

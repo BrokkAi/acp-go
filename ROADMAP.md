@@ -378,6 +378,12 @@ Remaining:
   ports".
 - `acpv2.UpdateProjection` does not project plans. Draft-v2 `markdown` plans
   and `plan_removed` decode as typed variants and reach update handlers.
+- `nonZeroFields` does not fail closed: an integer with `minimum: 1` that the
+  table does not list is generated as a plain integer, and only listed
+  fields get the zero, negative, and string hint cases. The three such
+  fields of the 1.21.2 pin are listed and match Rust. Make generation fail
+  on an unlisted one, or give every such field the zero case so the Rust
+  fixture decides, before the next pin.
 
 ## Guardrails
 
