@@ -205,7 +205,7 @@ func synthValue(r *ir, f field, full bool, depth map[string]int) (string, error)
 		return "false", nil
 	case typ == "Meta" || typ == "map[string]any":
 		return `{"k": "v"}`, nil
-	case typ == "map[string]string":
+	case typ == "map[string]string" || typ == indexMapPrefix+"string]":
 		return `{"k": ""}`, nil
 	case typ == "json.RawMessage" || typ == "any":
 		return "null", nil
@@ -216,10 +216,10 @@ func synthValue(r *ir, f field, full bool, depth map[string]int) (string, error)
 			return "", err
 		}
 		return "[" + item + "]", nil
-	case strings.HasPrefix(typ, "map["):
+	case isMapType(typ):
 		// One non-empty entry: optional maps with omitempty would
 		// otherwise vanish on re-encode.
-		val := strings.TrimPrefix(typ, "map[string]")
+		val, _, _ := mapElem(typ)
 		item, err := synthElem(r, val, depth)
 		if err != nil {
 			return "", err

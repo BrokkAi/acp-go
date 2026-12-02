@@ -3,12 +3,12 @@ package v2
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"slices"
 	"sync"
 
 	"github.com/BrokkAi/acp-go"
 	"github.com/BrokkAi/acp-go/internal/castparams"
+	"github.com/BrokkAi/acp-go/jsonvalue"
 	schema "github.com/BrokkAi/acp-go/schema/v2"
 )
 
@@ -27,8 +27,8 @@ type WorkResult struct {
 	// stop reasons.
 	Error *schema.Error
 	// StopReasonFields keeps the other fields of a custom or future stop
-	// reason, as received. It is nil for the known reasons.
-	StopReasonFields map[string]json.RawMessage
+	// reason, as received and in wire order. It is nil for the known reasons.
+	StopReasonFields jsonvalue.IndexMap[json.RawMessage]
 	// Background is the background list the idle update reported: work that
 	// keeps running after the foreground work ended. BackgroundReported is
 	// false when the idle update omitted it, set it to null, or sent a
@@ -104,7 +104,7 @@ func (w *ActiveWork) Apply(update schema.SessionUpdate) {
 		w.result = WorkResult{
 			Text:               w.projection.Text(),
 			StopReason:         clonePtr(idle.StopReason),
-			StopReasonFields:   maps.Clone(idle.StopReasonFields),
+			StopReasonFields:   slices.Clone(idle.StopReasonFields),
 			Background:         w.background,
 			BackgroundReported: w.backgroundReported,
 		}

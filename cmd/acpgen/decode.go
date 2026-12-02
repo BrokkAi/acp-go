@@ -95,7 +95,9 @@ func seqCapable(name string) bool {
 	case td.Kind == kindStruct:
 		return len(td.Fields) > 0 && !td.ObjectOnly
 	case td.Kind == kindTaggedUnion:
-		return len(td.Fields) == 0
+		// A union Rust picks the variant of by its tag member reads an array
+		// as its untagged variant, through decodeJSON.
+		return len(td.Fields) == 0 && !td.ValueTag
 	}
 	return false
 }
@@ -134,7 +136,7 @@ func (f field) defaultExpr() string {
 	switch {
 	case f.Nullable:
 		return f.declType() + "{}"
-	case f.Required && (strings.HasPrefix(f.GoType, "[]") || strings.HasPrefix(f.GoType, "map[") || f.GoType == "Meta"):
+	case f.Required && (strings.HasPrefix(f.GoType, "[]") || isMapType(f.GoType) || f.GoType == "Meta"):
 		return f.GoType + "{}"
 	case f.pointer() || f.isContainer():
 		return "nil"
@@ -170,9 +172,13 @@ func valueCall(typ, dst string, nullOK, itemNullOK, skip bool, cb, itemCB string
 	case strings.HasPrefix(typ, "[]"):
 		elem := typ[2:]
 		return fmt.Sprintf("decodeList(raw, %s, %t, %t, func(raw json.RawMessage, dst *%s) error {\n\t\treturn %s\n\t})", dst, nullOK, skip, elem, valueCall(elem, "dst", itemNullOK, false, false, itemCB, itemCB, path))
-	case strings.HasPrefix(typ, "map[") && typ != "map[string]any":
-		elem := typ[strings.Index(typ, "]")+1:]
-		return fmt.Sprintf("decodeMap(raw, %s, %t, func(raw json.RawMessage, dst *%s) error {\n\t\treturn %s\n\t})", dst, nullOK, elem, valueCall(elem, "dst", itemNullOK, false, false, itemCB, itemCB, false))
+	case isMapType(typ):
+		elem, ordered, _ := mapElem(typ)
+		decode := "decodeMap"
+		if ordered {
+			decode = "decodeIndexMap"
+		}
+		return fmt.Sprintf("%s(raw, %s, %t, func(raw json.RawMessage, dst *%s) error {\n\t\treturn %s\n\t})", decode, dst, nullOK, elem, valueCall(elem, "dst", itemNullOK, false, false, itemCB, itemCB, false))
 	case isAnyType(typ):
 		return fmt.Sprintf("decodeChecked(raw, %s, %t, decode%sUnion)", dst, nullOK, typ)
 	case typ == "Meta":
@@ -223,6 +229,10 @@ func emitFieldValue(b *strings.Builder, f field, buffered string) {
 		b.WriteString("\t\t\treturn err\n")
 	}
 	b.WriteString("\t\t}\n")
+	if f.MinItems != "" {
+		// Rust's deserialize_with rejects the empty list once it has decoded.
+		fmt.Fprintf(b, "\t\tif len(v.%s) == 0 {\n\t\t\treturn errors.New(%q)\n\t\t}\n", f.GoName, "invalid length 0, expected "+f.MinItems)
+	}
 }
 
 // emitFieldDecode writes the decoding of field f from raws into v.
@@ -420,7 +430,7 @@ func emitFlattenedVariantDecode(b *strings.Builder, td *typeDef) {
 			}
 		}
 	}
-	fmt.Fprintf(b, "\tdefault:\n\t\tfor _, m := range raws {\n\t\t\tswitch key, raw := string(m.key), m.raw; key {\n\t\t\tcase %s:\n\t\t\tdefault:\n\t\t\t\tif v.%s == nil {\n\t\t\t\t\tv.%s = map[string]json.RawMessage{}\n\t\t\t\t}\n\t\t\t\tv.%s[key] = raw\n\t\t\t}\n\t\t}\n\t}\n", quoteList(sharedKeys(td)), fl.ExtrasGo, fl.ExtrasGo, fl.ExtrasGo)
+	fmt.Fprintf(b, "\tdefault:\n\t\tfor _, m := range raws {\n\t\t\tswitch key, raw := string(m.key), m.raw; key {\n\t\t\tcase %s:\n\t\t\tdefault:\n\t\t\t\tv.%s = append(v.%s, jsonvalue.Entry[json.RawMessage]{Key: key, Value: raw})\n\t\t\t}\n\t\t}\n\t}\n", quoteList(sharedKeys(td)), fl.ExtrasGo, fl.ExtrasGo)
 	b.WriteString("\treturn nil\n}\n\n")
 }
 
@@ -473,6 +483,10 @@ func payloadSeqCall(v variant, payloadType, payload, items string) string {
 // variants is decoded from buffered content as a whole; a variant payload
 // always is.
 func emitTaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
+	if td.ValueTag {
+		emitValueTagDecode(b, r, td)
+		return
+	}
 	kindType := td.Name + "Kind"
 	var untagged []variant
 	var known []string
@@ -596,7 +610,10 @@ func emitTaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
 				if len(v.Inline) > 0 {
 					fmt.Fprintf(b, "\t\tif new(%s).decodeFields(data, raws, true) != nil {\n\t\t\treturn %s\n\t\t}\n", otherFieldsType(td), untaggedError(enumName))
 				}
-				if len(v.OpenAnyOf) > 0 {
+				if scopeArmsOf(v) && r.PreserveNull {
+					// Rust's Other type reads its scope as ElicitationScope does.
+					fmt.Fprintf(b, "\t\tif _, _, err := decodeElicitationScope(data, raws); err != nil {\n\t\t\treturn %s\n\t\t}\n", untaggedError(enumName))
+				} else if len(v.OpenAnyOf) > 0 {
 					// The open value must also match one of the arms (exactly
 					// one for a oneOf).
 					b.WriteString("\t\tmatched := 0\n")
@@ -621,6 +638,138 @@ func emitTaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
 		}
 		fmt.Fprintf(b, "\t_ = err\n\treturn %s\n}\n\n", untaggedError(enumName))
 	}
+}
+
+// scopeArmsOf reports whether an open variant must also match the two
+// elicitation scope arms.
+func scopeArmsOf(v variant) bool {
+	return v.Open && len(v.OpenAnyOf) == 2 && v.OpenAnyOf[0] == scopeArms[0] && v.OpenAnyOf[1] == scopeArms[1]
+}
+
+// hasScopeRule reports whether any v2 def reads an elicitation scope.
+func (r *ir) hasScopeRule() bool {
+	if !r.PreserveNull {
+		return false
+	}
+	for _, td := range r.Defs {
+		if td.Scope != nil {
+			return true
+		}
+		for _, v := range td.Variants {
+			if scopeArmsOf(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// emitScopeHelper writes decodeElicitationScope, the hand-written
+// Deserialize of v2 ElicitationScope (see scopeRule).
+func emitScopeHelper(b *strings.Builder) {
+	rule := elicitationScopeRule
+	fmt.Fprintf(b, `// decodeElicitationScope reads the scope members of an elicitation as Rust's
+// ElicitationScope does: %[1]q without %[2]q is a session scope, %[2]q
+// without %[1]q a request scope, which must not carry a session scope's other
+// members, and anything else fails. A member counts as present when it is
+// null too.
+func decodeElicitationScope(data []byte, raws rawObject) (*%[3]s, *%[4]s, error) {
+	_, session := raws.get(%[1]q)
+	_, request := raws.get(%[2]q)
+	switch {
+	case session && !request:
+		payload := new(%[3]s)
+		if err := payload.decodeFields(data, raws, false); err != nil {
+			return nil, nil, err
+		}
+		return payload, nil, nil
+	case request && !session:
+`, rule.SessionKey, rule.RequestKey, scopeArms[0], scopeArms[1])
+	stray := make([]string, 0, len(rule.Stray))
+	for key := range rule.Stray {
+		stray = append(stray, key)
+	}
+	sort.Strings(stray)
+	for _, key := range stray {
+		fmt.Fprintf(b, "\t\tif _, ok := raws.get(%q); ok {\n\t\t\treturn nil, nil, errors.New(%q)\n\t\t}\n", key, rule.Stray[key])
+	}
+	fmt.Fprintf(b, `		payload := new(%s)
+		if err := payload.decodeFields(data, raws, false); err != nil {
+			return nil, nil, err
+		}
+		return nil, payload, nil
+	}
+	return nil, nil, errors.New(%q)
+}
+
+`, scopeArms[1], rule.Neither)
+}
+
+// emitValueTagDecode writes the decoders of a union whose hand-written Rust
+// Deserialize picks the variant by the tag member alone (see valueTagUnions).
+func emitValueTagDecode(b *strings.Builder, r *ir, td *typeDef) {
+	kindType := td.Name + "Kind"
+	var untagged variant
+	var known []variant
+	for _, v := range td.Variants {
+		switch {
+		case v.Default:
+			untagged = v
+		case v.Const != "":
+			known = append(known, v)
+		}
+	}
+	sort.SliceStable(known, func(i, j int) bool { return known[i].Rank < known[j].Rank })
+	for _, v := range append([]variant{untagged}, known...) {
+		if pt := payloadType(r, td, v); declOf(pt) != declFields || resolve(pt).Kind != kindStruct {
+			panic(fmt.Sprintf("%s: the payload of %s is not a struct", td.Name, v.GoName))
+		}
+	}
+	ut := payloadType(r, td, untagged)
+	fmt.Fprintf(b, "func (*%s) nullError() error { return new(%s).nullError() }\n\n", td.Name, ut)
+	fmt.Fprintf(b, "func (v *%s) UnmarshalJSON(data []byte) error { return v.decodeJSON(data, false) }\n\n", td.Name)
+	fmt.Fprintf(b, `// decodeJSON picks the variant by the %[2]q member alone, as the Rust type's
+// hand-written Deserialize does: a value without it, an array or a scalar
+// included, is the %[3]s variant, and that variant's error is the union's.
+func (v *%[1]s) decodeJSON(data []byte, _ bool) error {
+	if jsonKind(data) == '{' {
+		raws, err := splitObject(data)
+		if err != nil {
+			return err
+		}
+		return v.decodeFields(data, raws, false)
+	}
+	*v = %[1]s{}
+	payload := new(%[4]s)
+	if err := payload.decodeJSON(data, false); err != nil {
+		return err
+	}
+	v.%[3]s = payload
+	return nil
+}
+
+func (v *%[1]s) decodeFields(data []byte, raws rawObject, _ bool) error {
+	*v = %[1]s{}
+	raw, tagged := raws.get(%[2]q)
+	if !tagged {
+		payload := new(%[4]s)
+		if err := payload.decodeFields(data, raws, false); err != nil {
+			return err
+		}
+		v.%[3]s = payload
+		return nil
+	}
+	tag, isString := "", jsonKind(raw) == '"'
+	if isString {
+		tag, isString = decodeTag(raw, false, nil)
+	}
+	switch {
+`, td.Name, td.TagJSON, untagged.GoName, ut)
+	for _, v := range known {
+		fmt.Fprintf(b, "\tcase isString && tag == %q:\n\t\tpayload := new(%s)\n\t\tif err := payload.decodeFields(data, raws, false); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tv.Kind, v.%s = %s%s, payload\n\t\treturn nil\n", v.Const, payloadType(r, td, v), v.GoName, kindType, pascal(v.Const))
+	}
+	fmt.Fprintf(b, "\tcase !isString:\n\t\t// Rust's Other type words this error itself.\n\t\treturn errors.New(%q)\n\t}\n", "`"+td.TagJSON+"` must be a string")
+	fmt.Fprintf(b, "\tv.Kind = %s(tag)\n\tv.Other = &%sOther{Raw: objectData(data, raws)}\n\treturn nil\n}\n\n", kindType, td.Name)
 }
 
 // untaggedError renders serde's error for an untagged enum that no variant
@@ -653,7 +802,13 @@ func emitOtherFields(b *strings.Builder, td *typeDef) {
 // emitUntaggedUnionDecode writes the decoder of an untagged union, which
 // serde decodes from buffered content, trying each variant in order.
 func emitUntaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
-	fmt.Fprintf(b, "func (*%s) nullError() error { return %s }\n\n", td.Name, untaggedError(td.Name))
+	// Rust flattens the untagged enum of a union with shared fields beside
+	// them, and its errors name that enum (flattenedEnums).
+	enumName := td.Name
+	if td.FlatEnum != "" {
+		enumName = td.FlatEnum
+	}
+	fmt.Fprintf(b, "func (*%s) nullError() error { return %s }\n\n", td.Name, untaggedError(enumName))
 	fmt.Fprintf(b, "func (v *%s) UnmarshalJSON(data []byte) error { return v.decodeJSON(data, false) }\n\n", td.Name)
 	fmt.Fprintf(b, "func (v *%s) decodeJSON(data []byte, buffered bool) error {\n\t*v = %s{}\n", td.Name, td.Name)
 	b.WriteString("\traws, err := splitObject(data)\n\tobject := err == nil && raws != nil\n")
@@ -662,6 +817,10 @@ func emitUntaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
 		for _, f := range td.Fields {
 			emitFieldDecode(b, f, "buffered")
 		}
+	}
+	if rule := td.Scope; rule != nil {
+		fmt.Fprintf(b, "\tsession, request, err := decodeElicitationScope(data, raws)\n\tif err != nil {\n\t\treturn err\n\t}\n\tv.%s, v.%s = session, request\n\treturn nil\n}\n\n", rule.Session, rule.Request)
+		return
 	}
 	b.WriteString("\terr = nil\n")
 	open := hasOpenVariant(td)
@@ -697,7 +856,7 @@ func emitUntaggedUnionDecode(b *strings.Builder, r *ir, td *typeDef) {
 		fmt.Fprintf(b, "\tv.Other = &%sOther{Raw: append(json.RawMessage(nil), data...)}\n\treturn nil\n}\n\n", td.Name)
 		return
 	}
-	fmt.Fprintf(b, "\t_ = err\n\treturn %s\n}\n\n", untaggedError(td.Name))
+	fmt.Fprintf(b, "\t_ = err\n\treturn %s\n}\n\n", untaggedError(enumName))
 }
 
 // untaggedProbe renders the shape test guarding one untagged variant read
@@ -875,8 +1034,27 @@ func (r *ir) hasNonZero() bool {
 	return false
 }
 
+// hasIndexMaps reports whether any generated field is a typed IndexMap.
+func (r *ir) hasIndexMaps() bool {
+	for _, td := range r.Defs {
+		for _, f := range td.Fields {
+			if _, ordered, _ := mapElem(f.GoType); ordered {
+				return true
+			}
+		}
+		for _, v := range td.Variants {
+			for _, f := range v.Inline {
+				if _, ordered, _ := mapElem(f.GoType); ordered {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // emitDecodeHelpers writes the helpers the generated decoders share.
-func emitDecodeHelpers(b *strings.Builder, nullable, nonZero bool) {
+func emitDecodeHelpers(b *strings.Builder, nullable, nonZero, indexMaps bool) {
 	b.WriteString(`// decoder is implemented by the generated structs and unions. buffered is
 // set where serde decodes from buffered content, which reads a non-negative
 // integer union tag as a variant index.
@@ -1578,6 +1756,36 @@ func decodeMap[M ~map[string]V, V any](raw json.RawMessage, dst *M, nullOK bool,
 }
 
 `)
+	if indexMaps {
+		b.WriteString(`// decodeIndexMap decodes an object Rust holds as an IndexMap: its members
+// in wire order (splitObject has merged a repeated key at its first position
+// with its last value), each value of which must decode.
+func decodeIndexMap[V any](raw json.RawMessage, dst *jsonvalue.IndexMap[V], nullOK bool, value func(json.RawMessage, *V) error) error {
+	if isNull(raw) {
+		if !nullOK {
+			return nullError[map[string]V]()
+		}
+		*dst = nil
+		return nil
+	}
+	entries, err := splitObject(raw)
+	if err != nil {
+		return err
+	}
+	out := make(jsonvalue.IndexMap[V], 0, len(entries))
+	for _, entry := range entries {
+		var v V
+		if err := value(entry.raw, &v); err != nil {
+			return err
+		}
+		out = append(out, jsonvalue.Entry[V]{Key: string(entry.key), Value: v})
+	}
+	*dst = out
+	return nil
+}
+
+`)
+	}
 	if nullable {
 		b.WriteString(`// decodeNullable decodes a field that keeps null distinct from omission.
 func decodeNullable[T any](raw json.RawMessage, dst *Nullable[T], decode func(json.RawMessage, *T) error) error {
@@ -1596,13 +1804,25 @@ func decodeNullable[T any](raw json.RawMessage, dst *Nullable[T], decode func(js
 `)
 	}
 	if nonZero {
-		b.WriteString(`// decodeNonZero decodes an integer Rust reads as NonZero, which rejects 0.
+		b.WriteString(`// decodeNonZero decodes an integer Rust reads as NonZero, which rejects 0
+// and words its errors as "a nonzero u16" where the integer's are "u16".
 func decodeNonZero[T ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~int8 | ~int16 | ~int32 | ~int64](raw json.RawMessage, dst *T) error {
-	if err := decodeValue(raw, dst, false, false); err != nil {
-		return err
+	expected := "a nonzero " + expecting(reflect.TypeFor[T]())
+	if isNull(raw) || isNegativeZero(raw) {
+		return invalidType(raw, expected)
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		var te *json.UnmarshalTypeError
+		if !errors.As(err, &te) {
+			return err
+		}
+		if described := unexpected(raw); strings.HasPrefix(described, "integer ") {
+			return fmt.Errorf("invalid value: %s, expected %s", described, expected)
+		}
+		return invalidType(raw, expected)
 	}
 	if *dst == 0 {
-		return fmt.Errorf("invalid value: 0, expected a nonzero integer")
+		return fmt.Errorf("invalid value: integer \x600\x60, expected %s", expected)
 	}
 	return nil
 }

@@ -83,7 +83,7 @@ func stripMarkdown(s string) string {
 }
 
 func (f field) isContainer() bool {
-	return strings.HasPrefix(f.GoType, "[]") || strings.HasPrefix(f.GoType, "map[") ||
+	return strings.HasPrefix(f.GoType, "[]") || isMapType(f.GoType) ||
 		f.GoType == "Meta" || f.GoType == "json.RawMessage" || f.GoType == "any"
 }
 
@@ -159,8 +159,11 @@ func emitTypes(r *ir, pin, packageName string) []byte {
 	if r.PreserveNull {
 		emitMetaPatch(&b)
 	}
-	emitDecodeHelpers(&b, r.PreserveNull || r.HasNullable, r.hasNonZero())
+	emitDecodeHelpers(&b, r.PreserveNull || r.HasNullable, r.hasNonZero(), r.hasIndexMaps())
 	emitEncodeHelpers(&b)
+	if r.hasScopeRule() {
+		emitScopeHelper(&b)
+	}
 
 	for _, td := range r.Defs {
 		writeDoc(&b, "", td.Doc)
@@ -226,8 +229,8 @@ func emitStruct(b *strings.Builder, td *typeDef) {
 		b.WriteString("\tExtra json.RawMessage `json:\"-\"`\n")
 	}
 	if fl := td.Flatten; fl != nil {
-		fmt.Fprintf(b, "\t// %s keeps the other fields of a custom or future %s, which are\n\t// re-encoded with it. It is ignored for the known values.\n", fl.ExtrasGo, fl.TagJSON)
-		fmt.Fprintf(b, "\t%s map[string]json.RawMessage `json:\"-\"`\n", fl.ExtrasGo)
+		fmt.Fprintf(b, "\t// %s keeps the other fields of a custom or future %s, in wire\n\t// order as Rust's IndexMap holds them, which are re-encoded with it. It is\n\t// ignored for the known values.\n", fl.ExtrasGo, fl.TagJSON)
+		fmt.Fprintf(b, "\t%s jsonvalue.IndexMap[json.RawMessage] `json:\"-\"`\n", fl.ExtrasGo)
 	}
 	b.WriteString("}\n\n")
 	emitStructEncode(b, curIR, td, td.Name, td.Name, td.Fields)
@@ -280,9 +283,9 @@ func emitMetaPatch(b *strings.Builder) {
 // A patch stores a new object; the previously stored object and the update's
 // object are never modified, so metadata shared with an earlier update or
 // snapshot stays intact. Patched keys keep their stored position, new keys
-// are appended in the update's order, and a removed key's place is taken by
-// the last stored key, as serde_json's Map::remove does with preserve_order,
-// so the patched metadata encodes exactly as Rust's.
+// are appended in the update's order, and removing a key keeps the order of
+// the others (Rust's shift_remove, since schema crate 1.20), so the patched
+// metadata encodes exactly as Rust's.
 //
 // Use this only for the top-level _meta of upsert updates, as their
 // ApplyUpdate methods do. Other _meta fields are not patches.
@@ -303,7 +306,7 @@ func ApplyMetaUpdate(stored *Nullable[Meta], update Nullable[Meta]) {
 	// with its last value.
 	for _, key := range update.Value.Keys() {
 		if value, _ := update.Value.Get(key); jsonvalue.IsNull(value) {
-			meta.SwapDelete(key)
+			meta.Delete(key)
 		} else {
 			meta.Set(key, value)
 		}

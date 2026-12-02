@@ -11,6 +11,7 @@ import (
 
 	"github.com/BrokkAi/acp-go"
 	"github.com/BrokkAi/acp-go/acptest"
+	"github.com/BrokkAi/acp-go/jsonvalue"
 	schema "github.com/BrokkAi/acp-go/schema/v2/unstable"
 	acpv2 "github.com/BrokkAi/acp-go/v2"
 	"github.com/BrokkAi/acp-go/v2/agent"
@@ -222,7 +223,7 @@ func TestProviderFacadesRoundTripThroughTheRuntime(t *testing.T) {
 	}
 	if _, err := acpunstable.SetProvider(ctx, connection, initialization, schema.SetProviderRequest{
 		ProviderID: "main", APIType: "openai", BaseURL: "https://llm.example.test",
-		Headers: map[string]string{"authorization": "Bearer token"},
+		Headers: jsonvalue.IndexMap[string]{{Key: "authorization", Value: "Bearer token"}},
 	}); err != nil {
 		t.Fatal(err)
 	}

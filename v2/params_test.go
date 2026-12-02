@@ -62,7 +62,11 @@ func TestHandleClientHostAnswersMalformedParamsAsTheReferenceSDK(t *testing.T) {
 	for _, tc := range []paramsCase{
 		{schema.SessionRequestPermissionMethodName, "", "invalid type: null, expected struct RequestPermissionRequest", `null`},
 		{schema.SessionRequestPermissionMethodName, `null`, "invalid type: null, expected struct RequestPermissionRequest", `null`},
-		{schema.SessionRequestPermissionMethodName, `{"sessionId":"s","toolCall":5,"options":[]}`, "missing field `title`", `{"sessionId":"s","toolCall":5,"options":[]}`},
+		// An empty options list fails typed parsing since schema crate 1.20, so
+		// the request is answered before the host runs (both outcomes are
+		// captured from schema crate 1.21.2).
+		{schema.SessionRequestPermissionMethodName, `{"sessionId":"s","toolCall":5,"options":[]}`, "invalid length 0, expected at least one permission option", `{"sessionId":"s","toolCall":5,"options":[]}`},
+		{schema.SessionRequestPermissionMethodName, `{"sessionId":"s","toolCall":5,"options":[{"optionId":"a","name":"A","kind":"allow_once"}]}`, "missing field `title`", `{"sessionId":"s","toolCall":5,"options":[{"optionId":"a","name":"A","kind":"allow_once"}]}`},
 		{schema.ElicitationCreateMethodName, "", "invalid type: null, expected struct CreateElicitationRequest", `null`},
 		{schema.ElicitationCreateMethodName, `null`, "invalid type: null, expected struct CreateElicitationRequest", `null`},
 		{schema.ElicitationCreateMethodName, `{"elicitationId":5}`, "missing field `message`", `{"elicitationId":5}`},

@@ -154,6 +154,11 @@ func (p *UpdateProjection) Apply(update schema.SessionUpdate) {
 	case update.CompactionUpdate != nil:
 		compaction := entity(p, EntityCompaction, p.compactions, update.CompactionUpdate.CompactionID, newCompaction)
 		compaction.ApplyUpdate(*update.CompactionUpdate)
+		if compaction.Status.Null {
+			// status is a patch field since schema crate 1.20, and null
+			// resets it to in_progress.
+			compaction.Status = inProgress()
+		}
 		ownContent(&compaction.Summary)
 	case update.CompactionSummaryChunk != nil:
 		chunk := update.CompactionSummaryChunk
@@ -247,14 +252,16 @@ func (p *UpdateProjection) applyTerminal(update schema.TerminalUpdate) {
 	}
 }
 
-// applyUsage keeps the latest usage report. cost is a patch field: omission
-// keeps the last reported cost and null clears it. The other fields,
-// including _meta, describe only the latest report.
+// applyUsage keeps the latest usage report. used and size are replaced. cost
+// is a patch field: omission keeps the last reported cost and null clears
+// it. _meta is a metadata patch like that of the other upserts since schema
+// crate 1.20: omission keeps the stored metadata, null clears it, and an
+// object patches it by top-level key.
 func (p *UpdateProjection) applyUsage(update schema.UsageUpdate) {
-	if p.usage != nil && !update.Cost.Set {
-		update.Cost = p.usage.Cost
+	if p.usage == nil {
+		p.usage = &schema.UsageUpdate{}
 	}
-	p.usage = &update
+	p.usage.ApplyUpdate(update)
 }
 
 func newUserMessage(id schema.MessageId) schema.UserMessage {
@@ -278,9 +285,16 @@ func newTerminal(id schema.TerminalId) TerminalState {
 }
 
 // newCompaction starts a first-seen compaction in progress, which matters
-// when a summary chunk arrives before its first compaction_update.
+// when a summary chunk arrives before its first compaction_update, and when
+// that update leaves out the status.
 func newCompaction(id schema.CompactionId) schema.CompactionUpdate {
-	return schema.CompactionUpdate{CompactionID: id, Status: schema.CompactionStatusInProgress}
+	return schema.CompactionUpdate{CompactionID: id, Status: inProgress()}
+}
+
+// inProgress is the status a compaction starts with and a null status
+// resets it to.
+func inProgress() schema.Nullable[schema.CompactionStatus] {
+	return schema.Nullable[schema.CompactionStatus]{Set: true, Value: schema.CompactionStatusInProgress}
 }
 
 // entity returns the stored entity for id. A first-seen ID creates the entity

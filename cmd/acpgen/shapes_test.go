@@ -82,7 +82,7 @@ func TestFlattenedUnionBecomesStructAndOpenEnum(t *testing.T) {
 	src := string(emitTypes(&ir{PreserveNull: true, ByName: map[string]*typeDef{"IdleStateUpdate": td, "Failure": failure, "StopReason": enum},
 		Defs: []*typeDef{failure, td, enum}}, "test", "testpkg"))
 	for _, want := range []string{
-		"StopReasonFields map[string]json.RawMessage `json:\"-\"`",
+		"StopReasonFields jsonvalue.IndexMap[json.RawMessage] `json:\"-\"`",
 		"\tcase \"error\":\n\t\t\tif v.Error != nil {",
 		"appendRawMembers(b, v.StopReasonFields, []string{\"_meta\", \"stopReason\", \"usage\"})",
 		"if tag, ok := decodeTag(raw, true, idleStateUpdateTags); ok {",

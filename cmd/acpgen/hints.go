@@ -190,6 +190,57 @@ func structHintCases(r *ir, td *typeDef) ([]hintCase, error) {
 			}
 			out = append(out, hintCase{name: td.Name + "." + fl.TagJSON + "/" + tc.name, def: td.Name, input: doc})
 		}
+		// A custom value with other fields out of order, which Rust's Other
+		// type keeps in an IndexMap.
+		doc, err := withMember(minimal, fl.TagJSON, `"_custom"`)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, hintCase{name: td.Name + "." + fl.TagJSON + "/custom-order", def: td.Name, input: unsortedMembers(doc)})
+	}
+	return out, nil
+}
+
+// unsortedMembers returns the object doc with members added out of key
+// order around its own: one before them, a repeated one, and two after. An
+// Other type that keeps an IndexMap writes them in this order, and one that
+// keeps a BTreeMap sorted by key.
+func unsortedMembers(doc string) string {
+	inner := strings.TrimSuffix(strings.TrimPrefix(doc, "{"), "}")
+	if inner != "" {
+		inner += ", "
+	}
+	return `{"zeta": 1, ` + inner + `"alpha": {"y": 1, "b": 2}, "zeta": [3], "mid": null}`
+}
+
+// scopeCases are the documents that probe how a union of the elicitation
+// scopes reads its scope members: base is a document with a session scope.
+func scopeCases(base string) ([]struct{ name, input string }, error) {
+	type edit struct{ key, value string }
+	var out []struct{ name, input string }
+	for _, c := range []struct {
+		name  string
+		edits []edit
+	}{
+		{"both", []edit{{"requestId", "1"}}},
+		{"both-null-session", []edit{{"sessionId", "null"}, {"requestId", "1"}}},
+		{"both-null-request", []edit{{"requestId", "null"}}},
+		{"neither", []edit{{"sessionId", ""}, {"toolCallId", ""}}},
+		{"session-tool-call", []edit{{"toolCallId", `"t"`}}},
+		{"session-invalid", []edit{{"sessionId", "1"}}},
+		{"request", []edit{{"sessionId", ""}, {"toolCallId", ""}, {"requestId", "1"}}},
+		{"request-invalid", []edit{{"sessionId", ""}, {"toolCallId", ""}, {"requestId", "true"}}},
+		{"request-tool-call", []edit{{"sessionId", ""}, {"requestId", "1"}, {"toolCallId", `"t"`}}},
+		{"request-null-tool-call", []edit{{"sessionId", ""}, {"requestId", "1"}, {"toolCallId", "null"}}},
+	} {
+		doc := base
+		for _, e := range c.edits {
+			var err error
+			if doc, err = withMember(doc, e.key, e.value); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, struct{ name, input string }{c.name, doc})
 	}
 	return out, nil
 }
@@ -284,6 +335,40 @@ func unionHintCases(r *ir, td *typeDef) ([]hintCase, error) {
 			return nil, err
 		}
 		out = append(out, hintCase{name: td.Name + "." + td.TagJSON + "/bare-custom", def: td.Name, input: doc})
+		// A custom tag with other members out of order: Rust's Other type
+		// writes them in wire order (an IndexMap) or sorted (a BTreeMap).
+		if hasOpenVariant(td) {
+			doc, err := withMember(minimal, td.TagJSON, `"_custom"`)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, hintCase{name: td.Name + "." + td.TagJSON + "/custom-order", def: td.Name, input: unsortedMembers(doc)})
+		}
+	}
+	// The scope members of an elicitation, on the minimal document and, for
+	// a union with an open variant that carries a scope, on a custom one.
+	scoped := isScopeUnion(td)
+	for _, v := range td.Variants {
+		scoped = scoped || scopeArmsOf(v)
+	}
+	if scoped && strings.HasPrefix(minimal, "{") {
+		bases := []struct{ name, doc string }{{"scope", minimal}}
+		if td.Kind == kindTaggedUnion {
+			custom, err := withMember(minimal, td.TagJSON, `"_custom"`)
+			if err != nil {
+				return nil, err
+			}
+			bases = append(bases, struct{ name, doc string }{"scope-custom", custom})
+		}
+		for _, base := range bases {
+			cases, err := scopeCases(base.doc)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range cases {
+				out = append(out, hintCase{name: td.Name + "/" + base.name + "-" + c.name, def: td.Name, input: c.input})
+			}
+		}
 	}
 	return out, nil
 }
@@ -478,11 +563,32 @@ func fieldHintCases(r *ir, def, owner, base string, f field) ([]hintCase, error)
 		cases = append(cases, variantCase{"null-item", "[null, " + item + "]"})
 	}
 	// The values of a _meta are covered by its encode cases (metaSamples).
-	if strings.HasPrefix(f.GoType, "map[") || (f.GoType == "Meta" && f.JSONName != "_meta") {
+	if isMapType(f.GoType) || (f.GoType == "Meta" && f.JSONName != "_meta") {
 		cases = append(cases, variantCase{"null-value", `{"k": null}`})
 	}
 	if f.Required || hinted {
 		cases = append(cases, variantCase{"missing", ""})
+	}
+	// A required list left empty: the schema bounds some lists that Rust
+	// reads empty all the same, and Rust rejects one it does not have to
+	// (minItemsFields). An optional list gets its empty case with the
+	// encode cases.
+	if list && f.Required {
+		cases = append(cases, variantCase{"empty-list", "[]"})
+	}
+	// An integer Rust reads as NonZero: zero, a negative, and a string.
+	if f.NonZero {
+		cases = append(cases, variantCase{"zero", "0"}, variantCase{"negative", "-1"}, variantCase{"string", `"1"`})
+	}
+	// A map with several keys out of order, one of them repeated: Rust
+	// writes an IndexMap in wire order and a BTreeMap sorted. A HashMap has
+	// no order to capture.
+	if elem, _, ok := mapElem(f.GoType); ok && f.MapKind != "HashMap" {
+		entry, err := synthElem(r, elem, map[string]int{def: 1})
+		if err != nil {
+			return nil, err
+		}
+		cases = append(cases, variantCase{"map-order", fmt.Sprintf(`{"zeta": %[1]s, "alpha": %[1]s, "zeta": %[1]s, "mid": %[1]s}`, entry)})
 	}
 	// Enums: an unknown value and the map forms. Unions of primitives: an
 	// object. Tagged unions: an integer tag.
@@ -494,13 +600,13 @@ func fieldHintCases(r *ir, def, owner, base string, f field) ([]hintCase, error)
 		if list {
 			return "[" + v + ", " + item + "]"
 		}
-		if strings.HasPrefix(f.GoType, "map[") {
+		if isMapType(f.GoType) {
 			return `{"k": ` + v + `}`
 		}
 		return v
 	}
-	if strings.HasPrefix(f.GoType, "map[") {
-		elemType = f.GoType[strings.Index(f.GoType, "]")+1:]
+	if elem, _, ok := mapElem(f.GoType); ok {
+		elemType = elem
 	}
 	sample := value
 	if list {
@@ -519,7 +625,7 @@ func fieldHintCases(r *ir, def, owner, base string, f field) ([]hintCase, error)
 			}
 		case td.Kind == kindAny:
 			cases = append(cases, variantCase{"object-value", wrap(`{"x": 1}`)})
-		case td.Kind == kindTaggedUnion && !strings.HasPrefix(f.GoType, "map["):
+		case td.Kind == kindTaggedUnion && !isMapType(f.GoType):
 			if _, index, ok := tagIndex(td, sample); ok {
 				if indexed, err := withMember(sample, td.TagJSON, fmt.Sprint(index)); err == nil {
 					if list {
@@ -545,9 +651,6 @@ func fieldHintCases(r *ir, def, owner, base string, f field) ([]hintCase, error)
 			malformed = `"true"`
 		}
 		cases = append(cases, variantCase{"valid", value}, variantCase{"malformed", malformed})
-		if f.NonZero {
-			cases = append(cases, variantCase{"zero", "0"})
-		}
 		switch {
 		case list:
 			cases = append(cases, variantCase{"invalid-item", "[true, " + item + "]"})
@@ -759,7 +862,7 @@ func encodeCases(r *ir) ([]hintCase, error) {
 				switch {
 				case strings.HasPrefix(f.GoType, "[]"):
 					empty = "[]"
-				case strings.HasPrefix(f.GoType, "map[") || f.GoType == "Meta":
+				case isMapType(f.GoType) || f.GoType == "Meta":
 					empty = "{}"
 				}
 				if empty != "" {
@@ -776,8 +879,8 @@ func encodeCases(r *ir) ([]hintCase, error) {
 			// field, where the generated codec handles it.
 			elem, list := strings.CutPrefix(f.GoType, "[]")
 			mapped := false
-			if strings.HasPrefix(elem, "map[string]") {
-				elem, mapped = strings.TrimPrefix(elem, "map[string]"), true
+			if value, _, ok := mapElem(elem); ok {
+				elem, mapped = value, true
 			}
 			if td := resolve(elem); td != nil && td.Kind == kindAny && f.Variant == "" {
 				for i, arm := range td.AnyArms {

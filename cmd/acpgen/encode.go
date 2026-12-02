@@ -30,7 +30,11 @@ import (
 //     re-encodes a Value: members in order, a repeated key once at its first
 //     position with its last value, numbers in serde_json's form. An open
 //     variant writes its tag, then the fields Rust's Other type declares,
-//     then its other members sorted by key (a flattened BTreeMap).
+//     then its other members in wire order (a flattened IndexMap, since
+//     schema crate 1.20), or sorted by key where the Rust type still keeps a
+//     BTreeMap (v1SortedOpenVariants).
+//   - A map Rust holds as an IndexMap (a jsonvalue.IndexMap) is written in
+//     the order it holds its members; a BTreeMap or HashMap sorted by key.
 //
 // Strings are escaped as serde_json escapes them; json.Marshal then escapes
 // <, >, & and U+2028/U+2029 as it does for any MarshalJSON output. Meta, a
@@ -175,7 +179,22 @@ func (e *encoder) value(typ, expr string) {
 		e.depth--
 		return
 	}
-	if elem, ok := strings.CutPrefix(typ, "map[string]"); ok {
+	if elem, ordered, ok := mapElem(typ); ok && ordered {
+		// An IndexMap: members in the order they are held, a repeated key
+		// once at its first position with its last value.
+		entry := fmt.Sprintf("entry%d", e.depth)
+		e.depth++
+		e.line("b = append(b, '{')")
+		e.line("for n, %s := range %s.Merged() {", entry, expr)
+		e.line("if n > 0 {\nb = append(b, ',')\n}")
+		e.line("b = appendString(b, %s.Key)\nb = append(b, ':')", entry)
+		e.value(elem, entry+".Value")
+		e.line("}")
+		e.line("b = append(b, '}')")
+		e.depth--
+		return
+	}
+	if elem, _, ok := mapElem(typ); ok {
 		k := fmt.Sprintf("k%d", e.depth)
 		item := fmt.Sprintf("item%d", e.depth)
 		e.depth++
@@ -339,7 +358,8 @@ func emitStructEncode(b *strings.Builder, r *ir, td *typeDef, def, owner string,
 
 // emitFlattenedTag writes the members of a union flattened into a struct:
 // the tag, then the payload fields of a known value, or the other fields of a
-// custom one sorted by key, as Rust's Other type writes its BTreeMap.
+// custom one in the order they are held, as Rust's Other type writes its
+// IndexMap.
 func emitFlattenedTag(e *encoder, r *ir, td *typeDef) {
 	fl := td.Flatten
 	get := "v." + fl.TagGo
@@ -448,8 +468,22 @@ func emitUnionEncode(b *strings.Builder, r *ir, td *typeDef) {
 		e.line("case v.%s != nil:", v.GoName)
 		switch {
 		case v.Open && tagged:
-			e.line("if b, err = appendOpenMembers(b, v.%s.Raw, %q, %s, %s, %s); err != nil {\nreturn nil, err\n}",
-				v.GoName, td.TagJSON, goStrings(openDeclared(v)), openScopes(v), goStrings(shared))
+			// The scope arm Rust's Other type holds: the one its scope
+			// decoded as, which is the one the decoder checked.
+			e.line("scope := -1")
+			if len(v.OpenAnyOf) > 0 {
+				e.line("if raws, err := splitObject(v.%s.Raw); err == nil && raws != nil {", v.GoName)
+				if scopeArmsOf(v) && r.PreserveNull {
+					e.line("if session, request, err := decodeElicitationScope(v.%s.Raw, raws); err == nil && session != nil {\nscope = 0\n} else if err == nil && request != nil {\nscope = 1\n}", v.GoName)
+				} else {
+					for i, ref := range v.OpenAnyOf {
+						e.line("if scope < 0 && %s == nil {\nscope = %d\n}", payloadFieldsCall(variant{Payload: ref}, ref, "new("+ref+")", "v."+v.GoName+".Raw", "raws"), i)
+					}
+				}
+				e.line("}")
+			}
+			e.line("if b, err = appendOpenMembers(b, v.%s.Raw, %q, %s, %s, scope, %s, %t); err != nil {\nreturn nil, err\n}",
+				v.GoName, td.TagJSON, goStrings(openDeclared(v)), openScopes(v), goStrings(shared), td.SortedOpen)
 		case v.Open:
 			e.line("return nil, fmt.Errorf(\"%s: the %s variant is not an object\")", td.Name, v.GoName)
 		case strings.HasPrefix(v.Payload, "[]"):
@@ -486,7 +520,7 @@ func openDeclared(v variant) []string {
 
 // openScopes renders the arms of the union an open variant also flattens
 // (an elicitation scope), each as its fields in order with the optional ones
-// marked; the first arm whose required fields are present is written.
+// marked; the arm the scope decodes as is written.
 func openScopes(v variant) string {
 	if len(v.OpenAnyOf) == 0 {
 		return "nil"
@@ -661,18 +695,18 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // appendRawMembers writes the members of m, the other fields of a custom
-// flattened value, sorted by key as Rust's BTreeMap holds them, leaving out
-// the keys in skip.
-func appendRawMembers(b []byte, m map[string]json.RawMessage, skip []string) ([]byte, error) {
+// flattened value, in the order Rust's IndexMap holds them, leaving out the
+// keys in skip.
+func appendRawMembers(b []byte, m jsonvalue.IndexMap[json.RawMessage], skip []string) ([]byte, error) {
 	var err error
-	for _, key := range sortedKeys(m) {
-		if slices.Contains(skip, key) {
+	for _, entry := range m.Merged() {
+		if slices.Contains(skip, entry.Key) {
 			continue
 		}
 		b = append(b, ',')
-		b = appendString(b, key)
+		b = appendString(b, entry.Key)
 		b = append(b, ':')
-		if b, err = appendRaw(b, m[key]); err != nil {
+		if b, err = appendRaw(b, entry.Value); err != nil {
 			return nil, err
 		}
 	}
@@ -702,12 +736,13 @@ func appendObjectMembers(b []byte, raw json.RawMessage) ([]byte, error) {
 // appendOpenMembers writes the members of an open variant's wire object as
 // Rust's Other type does: the tag, then the fields it declares in order (one
 // marked optional with a trailing "?" is left out when null), then those of
-// the first scope arm whose required fields are present, then every other
-// member but the keys of any scope arm sorted by key, as its flattened
-// BTreeMap holds them. Values are
-// re-encoded as serde_json::Value. skip lists the keys the enclosing struct
-// owns.
-func appendOpenMembers(b []byte, raw json.RawMessage, tag string, declared []string, scopes [][]string, skip []string) ([]byte, error) {
+// the scope arm at index scope, the one the value's scope decodes as, then
+// every other member but the keys of any scope arm, in wire order as its
+// flattened
+// IndexMap holds them, or with sorted set, sorted by key as a BTreeMap holds
+// them. Values are re-encoded as serde_json::Value. skip lists the keys the
+// enclosing struct owns.
+func appendOpenMembers(b []byte, raw json.RawMessage, tag string, declared []string, scopes [][]string, scope int, skip []string, sorted bool) ([]byte, error) {
 	value, err := serdejson.ParseAnyDepth(raw)
 	if err != nil {
 		return nil, fmt.Errorf("invalid raw JSON %q: %w", raw, err)
@@ -735,19 +770,8 @@ func appendOpenMembers(b []byte, raw json.RawMessage, tag string, declared []str
 		}
 	}
 	fields(declared)
-	for _, arm := range scopes {
-		matched := true
-		for _, key := range arm {
-			if !strings.HasSuffix(key, "?") {
-				if _, ok := value.Get(key); !ok {
-					matched = false
-				}
-			}
-		}
-		if matched {
-			fields(arm)
-			break
-		}
+	if scope >= 0 && scope < len(scopes) {
+		fields(scopes[scope])
 	}
 	// Rust's Other type takes every scope key out of its other fields,
 	// whichever arm matched.
@@ -762,7 +786,9 @@ func appendOpenMembers(b []byte, raw json.RawMessage, tag string, declared []str
 			rest = append(rest, member)
 		}
 	}
-	sort.SliceStable(rest, func(i, j int) bool { return rest[i].Key < rest[j].Key })
+	if sorted {
+		sort.SliceStable(rest, func(i, j int) bool { return rest[i].Key < rest[j].Key })
+	}
 	for _, member := range rest {
 		b = append(b, ',')
 		b = appendString(b, member.Key)

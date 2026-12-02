@@ -1508,6 +1508,10 @@
    "encoded": "{\"availableCommands\":[{\"name\":\"\",\"description\":\"\",\"input\":{\"hint\":\"\",\"_meta\":{\"k\":\"v\"}},\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"availableCommands\": [{}, {\"name\": \"\", \"description\": \"\", \"input\": {\"hint\": \"\", \"_meta\": {\"k\": \"v\"}}, \"_meta\": {\"k\": \"v\"}}]}"
   },
+  "AvailableCommandsUpdate.availableCommands/empty-list": {
+   "encoded": "{\"availableCommands\":[]}",
+   "input": "{\"availableCommands\": []}"
+  },
   "AvailableCommandsUpdate.availableCommands/invalid-item": {
    "encoded": "{\"availableCommands\":[{\"name\":\"\",\"description\":\"\",\"input\":{\"hint\":\"\",\"_meta\":{\"k\":\"v\"}},\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"availableCommands\": [true, {\"name\": \"\", \"description\": \"\", \"input\": {\"hint\": \"\", \"_meta\": {\"k\": \"v\"}}, \"_meta\": {\"k\": \"v\"}}]}"
@@ -2596,6 +2600,10 @@
    "encoded": "{\"configOptions\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"\",\"options\":[],\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"configOptions\": [{}, {\"id\": \"\", \"name\": \"\", \"description\": \"\", \"category\": \"mode\", \"_meta\": {\"k\": \"v\"}, \"type\": \"select\", \"currentValue\": \"\", \"options\": []}]}"
   },
+  "ConfigOptionUpdate.configOptions/empty-list": {
+   "encoded": "{\"configOptions\":[]}",
+   "input": "{\"configOptions\": []}"
+  },
   "ConfigOptionUpdate.configOptions/index-tag": {
    "encoded": "{\"configOptions\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"\",\"options\":[],\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"configOptions\": [{\"_meta\": {\"k\": \"v\"}, \"category\": \"mode\", \"currentValue\": \"\", \"description\": \"\", \"id\": \"\", \"name\": \"\", \"options\": [], \"type\": 0}]}"
@@ -3004,6 +3012,10 @@
    "encoded": "{\"mode\":\"_custom\",\"sessionId\":\"\",\"requestedSchema\":{},\"message\":\"\"}",
    "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestedSchema\": {}, \"sessionId\": \"\"}"
   },
+  "CreateElicitationRequest.mode/custom-order": {
+   "encoded": "{\"mode\":\"_custom\",\"sessionId\":\"\",\"alpha\":{\"y\":1,\"b\":2},\"mid\":null,\"requestedSchema\":{},\"zeta\":[3],\"message\":\"\"}",
+   "input": "{\"zeta\": 1, \"message\": \"\", \"mode\": \"_custom\", \"requestedSchema\": {}, \"sessionId\": \"\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
+  },
   "CreateElicitationRequest.mode/empty": {
    "encoded": "{\"mode\":\"\",\"sessionId\":\"\",\"requestedSchema\":{},\"message\":\"\"}",
    "input": "{\"message\": \"\", \"mode\": \"\", \"requestedSchema\": {}, \"sessionId\": \"\"}"
@@ -3031,6 +3043,86 @@
   "CreateElicitationRequest/encode-minimal": {
    "encoded": "{\"mode\":\"form\",\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
    "input": "{\"message\": \"\", \"mode\": \"form\", \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "CreateElicitationRequest/scope-both": {
+   "encoded": "{\"mode\":\"form\",\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "CreateElicitationRequest/scope-both-null-request": {
+   "encoded": "{\"mode\":\"form\",\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": null, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "CreateElicitationRequest/scope-both-null-session": {
+   "encoded": "{\"mode\":\"form\",\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": null}"
+  },
+  "CreateElicitationRequest/scope-custom-both": {
+   "encoded": "{\"mode\":\"_custom\",\"sessionId\":\"\",\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "CreateElicitationRequest/scope-custom-both-null-request": {
+   "encoded": "{\"mode\":\"_custom\",\"sessionId\":\"\",\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": null, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "CreateElicitationRequest/scope-custom-both-null-session": {
+   "encoded": "{\"mode\":\"_custom\",\"requestId\":1,\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": null}"
+  },
+  "CreateElicitationRequest/scope-custom-neither": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-custom-request": {
+   "encoded": "{\"mode\":\"_custom\",\"requestId\":1,\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": 1, \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-custom-request-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": true, \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-custom-request-null-tool-call": {
+   "encoded": "{\"mode\":\"_custom\",\"requestId\":1,\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": null}"
+  },
+  "CreateElicitationRequest/scope-custom-request-tool-call": {
+   "encoded": "{\"mode\":\"_custom\",\"requestId\":1,\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": \"t\"}"
+  },
+  "CreateElicitationRequest/scope-custom-session-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestedSchema\": {}, \"sessionId\": 1}"
+  },
+  "CreateElicitationRequest/scope-custom-session-tool-call": {
+   "encoded": "{\"mode\":\"_custom\",\"sessionId\":\"\",\"toolCallId\":\"t\",\"requestedSchema\":{},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"_custom\", \"requestedSchema\": {}, \"sessionId\": \"\", \"toolCallId\": \"t\"}"
+  },
+  "CreateElicitationRequest/scope-neither": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-request": {
+   "encoded": "{\"mode\":\"form\",\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": 1, \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-request-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": true, \"requestedSchema\": {}}"
+  },
+  "CreateElicitationRequest/scope-request-null-tool-call": {
+   "encoded": "{\"mode\":\"form\",\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": null}"
+  },
+  "CreateElicitationRequest/scope-request-tool-call": {
+   "encoded": "{\"mode\":\"form\",\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": \"t\"}"
+  },
+  "CreateElicitationRequest/scope-session-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationMode",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestedSchema\": {}, \"sessionId\": 1}"
+  },
+  "CreateElicitationRequest/scope-session-tool-call": {
+   "encoded": "{\"mode\":\"form\",\"sessionId\":\"\",\"toolCallId\":\"t\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"message\":\"\"}",
+   "input": "{\"message\": \"\", \"mode\": \"form\", \"requestedSchema\": {}, \"sessionId\": \"\", \"toolCallId\": \"t\"}"
   },
   "CreateElicitationRequest[Form]/encode-full": {
    "encoded": "{\"mode\":\"form\",\"sessionId\":\"\",\"toolCallId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"title\":\"\",\"properties\":{\"k\":{\"type\":\"string\",\"title\":\"\",\"description\":\"\",\"minLength\":0,\"maxLength\":0,\"pattern\":\"\",\"format\":\"email\",\"default\":\"\",\"enum\":[\"\"],\"oneOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}},\"required\":[\"\"],\"description\":\"\",\"_meta\":{\"k\":\"v\"}},\"message\":\"\",\"_meta\":{\"k\":\"v\"}}",
@@ -3087,6 +3179,10 @@
   "CreateElicitationResponse.action/custom": {
    "encoded": "{\"action\":\"_custom\"}",
    "input": "{\"action\": \"_custom\"}"
+  },
+  "CreateElicitationResponse.action/custom-order": {
+   "encoded": "{\"action\":\"_custom\",\"alpha\":{\"y\":1,\"b\":2},\"mid\":null,\"zeta\":[3]}",
+   "input": "{\"zeta\": 1, \"action\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
   },
   "CreateElicitationResponse.action/empty": {
    "encoded": "{\"action\":\"\"}",
@@ -3395,6 +3491,10 @@
   "CursorAnchor.type/custom": {
    "encoded": "{\"type\":\"_custom\",\"messageId\":\"\",\"position\":\"before\"}",
    "input": "{\"messageId\": \"\", \"position\": \"before\", \"type\": \"_custom\"}"
+  },
+  "CursorAnchor.type/custom-order": {
+   "encoded": "{\"type\":\"_custom\",\"zeta\":[3],\"messageId\":\"\",\"position\":\"before\",\"alpha\":{\"y\":1,\"b\":2},\"mid\":null}",
+   "input": "{\"zeta\": 1, \"messageId\": \"\", \"position\": \"before\", \"type\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
   },
   "CursorAnchor.type/empty": {
    "encoded": "{\"type\":\"\",\"messageId\":\"\",\"position\":\"before\"}",
@@ -4208,6 +4308,10 @@
    "encoded": "{\"content\":{}}",
    "input": "{\"content\": {}}"
   },
+  "ElicitationAcceptAction.content/map-order": {
+   "encoded": "{\"content\":{\"alpha\":\"\",\"mid\":\"\",\"zeta\":\"\"}}",
+   "input": "{\"content\": {\"zeta\": \"\", \"alpha\": \"\", \"zeta\": \"\", \"mid\": \"\"}}"
+  },
   "ElicitationAcceptAction.content/null": {
    "encoded": "{}",
    "input": "{\"content\": null}"
@@ -4380,6 +4484,46 @@
    "encoded": "{\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
    "input": "{\"requestedSchema\": {}, \"sessionId\": \"\"}"
   },
+  "ElicitationFormMode/scope-both": {
+   "encoded": "{\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "ElicitationFormMode/scope-both-null-request": {
+   "encoded": "{\"sessionId\":\"\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": null, \"requestedSchema\": {}, \"sessionId\": \"\"}"
+  },
+  "ElicitationFormMode/scope-both-null-session": {
+   "encoded": "{\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": 1, \"requestedSchema\": {}, \"sessionId\": null}"
+  },
+  "ElicitationFormMode/scope-neither": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"requestedSchema\": {}}"
+  },
+  "ElicitationFormMode/scope-request": {
+   "encoded": "{\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": 1, \"requestedSchema\": {}}"
+  },
+  "ElicitationFormMode/scope-request-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"requestId\": true, \"requestedSchema\": {}}"
+  },
+  "ElicitationFormMode/scope-request-null-tool-call": {
+   "encoded": "{\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": null}"
+  },
+  "ElicitationFormMode/scope-request-tool-call": {
+   "encoded": "{\"requestId\":1,\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestId\": 1, \"requestedSchema\": {}, \"toolCallId\": \"t\"}"
+  },
+  "ElicitationFormMode/scope-session-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"requestedSchema\": {}, \"sessionId\": 1}"
+  },
+  "ElicitationFormMode/scope-session-tool-call": {
+   "encoded": "{\"sessionId\":\"\",\"toolCallId\":\"t\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}",
+   "input": "{\"requestedSchema\": {}, \"sessionId\": \"\", \"toolCallId\": \"t\"}"
+  },
   "ElicitationFormMode[Request]/encode-full": {
    "encoded": "{\"requestId\":0,\"requestedSchema\":{\"type\":\"object\",\"title\":\"\",\"properties\":{\"k\":{\"type\":\"string\",\"title\":\"\",\"description\":\"\",\"minLength\":0,\"maxLength\":0,\"pattern\":\"\",\"format\":\"email\",\"default\":\"\",\"enum\":[\"\"],\"oneOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}},\"required\":[\"\"],\"description\":\"\",\"_meta\":{\"k\":\"v\"}}}",
    "input": "{\"requestedSchema\": {\"type\": \"object\", \"title\": \"\", \"properties\": {\"k\": {\"type\": \"string\", \"title\": \"\", \"description\": \"\", \"minLength\": 0, \"maxLength\": 0, \"pattern\": \"\", \"format\": \"email\", \"default\": \"\", \"enum\": [\"\"], \"oneOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}}, \"required\": [\"\"], \"description\": \"\", \"_meta\": {\"k\": \"v\"}}, \"requestId\": 0}"
@@ -4423,6 +4567,10 @@
   "ElicitationPropertySchema.type/custom": {
    "encoded": "{\"type\":\"_custom\"}",
    "input": "{\"type\": \"_custom\"}"
+  },
+  "ElicitationPropertySchema.type/custom-order": {
+   "encoded": "{\"type\":\"_custom\",\"alpha\":{\"y\":1,\"b\":2},\"mid\":null,\"zeta\":[3]}",
+   "input": "{\"zeta\": 1, \"type\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
   },
   "ElicitationPropertySchema.type/empty": {
    "encoded": "{\"type\":\"\"}",
@@ -4579,6 +4727,10 @@
   "ElicitationSchema.properties/encode-empty": {
    "encoded": "{\"type\":\"object\",\"title\":\"\",\"properties\":{},\"required\":[\"\"],\"description\":\"\",\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"description\": \"\", \"properties\": {}, \"required\": [\"\"], \"title\": \"\", \"type\": \"object\"}"
+  },
+  "ElicitationSchema.properties/map-order": {
+   "encoded": "{\"type\":\"object\",\"properties\":{\"alpha\":{\"type\":\"string\",\"title\":\"\",\"description\":\"\",\"minLength\":0,\"maxLength\":0,\"pattern\":\"\",\"format\":\"email\",\"default\":\"\",\"enum\":[\"\"],\"oneOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}},\"mid\":{\"type\":\"string\",\"title\":\"\",\"description\":\"\",\"minLength\":0,\"maxLength\":0,\"pattern\":\"\",\"format\":\"email\",\"default\":\"\",\"enum\":[\"\"],\"oneOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}},\"zeta\":{\"type\":\"string\",\"title\":\"\",\"description\":\"\",\"minLength\":0,\"maxLength\":0,\"pattern\":\"\",\"format\":\"email\",\"default\":\"\",\"enum\":[\"\"],\"oneOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}}}",
+   "input": "{\"properties\": {\"zeta\": {\"type\": \"string\", \"title\": \"\", \"description\": \"\", \"minLength\": 0, \"maxLength\": 0, \"pattern\": \"\", \"format\": \"email\", \"default\": \"\", \"enum\": [\"\"], \"oneOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}, \"alpha\": {\"type\": \"string\", \"title\": \"\", \"description\": \"\", \"minLength\": 0, \"maxLength\": 0, \"pattern\": \"\", \"format\": \"email\", \"default\": \"\", \"enum\": [\"\"], \"oneOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}, \"zeta\": {\"type\": \"string\", \"title\": \"\", \"description\": \"\", \"minLength\": 0, \"maxLength\": 0, \"pattern\": \"\", \"format\": \"email\", \"default\": \"\", \"enum\": [\"\"], \"oneOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}, \"mid\": {\"type\": \"string\", \"title\": \"\", \"description\": \"\", \"minLength\": 0, \"maxLength\": 0, \"pattern\": \"\", \"format\": \"email\", \"default\": \"\", \"enum\": [\"\"], \"oneOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}}}"
   },
   "ElicitationSchema.properties/null": {
    "error": "invalid type: null, expected a map",
@@ -4779,6 +4931,46 @@
   "ElicitationUrlMode/encode-minimal": {
    "encoded": "{\"sessionId\":\"\",\"elicitationId\":\"\",\"url\":\"\"}",
    "input": "{\"elicitationId\": \"\", \"url\": \"\", \"sessionId\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-both": {
+   "encoded": "{\"sessionId\":\"\",\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": 1, \"sessionId\": \"\", \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-both-null-request": {
+   "encoded": "{\"sessionId\":\"\",\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": null, \"sessionId\": \"\", \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-both-null-session": {
+   "encoded": "{\"requestId\":1,\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": 1, \"sessionId\": null, \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-neither": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"elicitationId\": \"\", \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-request": {
+   "encoded": "{\"requestId\":1,\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": 1, \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-request-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"elicitationId\": \"\", \"requestId\": true, \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-request-null-tool-call": {
+   "encoded": "{\"requestId\":1,\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": 1, \"toolCallId\": null, \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-request-tool-call": {
+   "encoded": "{\"requestId\":1,\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"requestId\": 1, \"toolCallId\": \"t\", \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-session-invalid": {
+   "error": "data did not match any variant of untagged enum ElicitationScope",
+   "input": "{\"elicitationId\": \"\", \"sessionId\": 1, \"url\": \"\"}"
+  },
+  "ElicitationUrlMode/scope-session-tool-call": {
+   "encoded": "{\"sessionId\":\"\",\"toolCallId\":\"t\",\"elicitationId\":\"\",\"url\":\"\"}",
+   "input": "{\"elicitationId\": \"\", \"sessionId\": \"\", \"toolCallId\": \"t\", \"url\": \"\"}"
   },
   "ElicitationUrlMode[Request]/encode-full": {
    "encoded": "{\"requestId\":0,\"elicitationId\":\"\",\"url\":\"\"}",
@@ -5595,6 +5787,10 @@
   "IdleStateUpdate.stopReason/custom": {
    "encoded": "{\"stopReason\":\"_custom\",\"_extra\":1}",
    "input": "{\"_extra\": 1, \"stopReason\": \"_custom\"}"
+  },
+  "IdleStateUpdate.stopReason/custom-order": {
+   "encoded": "{\"stopReason\":\"_custom\",\"zeta\":[3],\"alpha\":{\"y\":1,\"b\":2},\"mid\":null}",
+   "input": "{\"zeta\": 1, \"stopReason\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
   },
   "IdleStateUpdate.stopReason/custom-usage": {
    "encoded": "{\"stopReason\":\"_custom\"}",
@@ -6416,6 +6612,10 @@
    "encoded": "{\"providers\":[{\"providerId\":\"\",\"supported\":[\"anthropic\"],\"required\":true,\"current\":{\"apiType\":\"anthropic\",\"baseUrl\":\"\",\"_meta\":{\"k\":\"v\"}},\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"providers\": [{\"providerId\": \"\", \"supported\": [\"anthropic\"], \"required\": true, \"current\": {\"apiType\": \"anthropic\", \"baseUrl\": \"\", \"_meta\": {\"k\": \"v\"}}, \"_meta\": {\"k\": \"v\"}}]}"
   },
+  "ListProvidersResponse.providers/empty-list": {
+   "encoded": "{\"providers\":[]}",
+   "input": "{\"providers\": []}"
+  },
   "ListProvidersResponse.providers/missing": {
    "error": "missing field `providers`",
    "input": "{}"
@@ -6559,6 +6759,10 @@
   "ListSessionsResponse.sessions/empty-item": {
    "encoded": "{\"sessions\":[{\"sessionId\":\"\",\"cwd\":\"\",\"additionalDirectories\":[\"\"],\"title\":\"\",\"updatedAt\":\"\",\"archived\":true,\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"sessions\": [{}, {\"sessionId\": \"\", \"cwd\": \"\", \"additionalDirectories\": [\"\"], \"title\": \"\", \"updatedAt\": \"\", \"archived\": true, \"_meta\": {\"k\": \"v\"}}]}"
+  },
+  "ListSessionsResponse.sessions/empty-list": {
+   "encoded": "{\"sessions\":[]}",
+   "input": "{\"sessions\": []}"
   },
   "ListSessionsResponse.sessions/invalid-item": {
    "encoded": "{\"sessions\":[{\"sessionId\":\"\",\"cwd\":\"\",\"additionalDirectories\":[\"\"],\"title\":\"\",\"updatedAt\":\"\",\"archived\":true,\"_meta\":{\"k\":\"v\"}}]}",
@@ -6711,6 +6915,10 @@
   "LoadSessionRequest.mcpServers/empty-item": {
    "error": "data did not match any variant of untagged enum McpServer",
    "input": "{\"cwd\": \"\", \"mcpServers\": [{}, {\"type\": \"http\", \"name\": \"\", \"url\": \"\", \"headers\": [{\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}], \"sessionId\": \"\"}"
+  },
+  "LoadSessionRequest.mcpServers/empty-list": {
+   "encoded": "{\"mcpServers\":[],\"cwd\":\"\",\"sessionId\":\"\"}",
+   "input": "{\"cwd\": \"\", \"mcpServers\": [], \"sessionId\": \"\"}"
   },
   "LoadSessionRequest.mcpServers/index-tag": {
    "encoded": "{\"mcpServers\":[{\"type\":\"http\",\"name\":\"\",\"url\":\"\",\"headers\":[{\"name\":\"\",\"value\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}],\"cwd\":\"\",\"sessionId\":\"\"}",
@@ -7288,6 +7496,10 @@
    "error": "missing field `name`",
    "input": "{\"headers\": [{}, {\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\", \"url\": \"\"}"
   },
+  "McpServerHttp.headers/empty-list": {
+   "encoded": "{\"name\":\"\",\"url\":\"\",\"headers\":[]}",
+   "input": "{\"headers\": [], \"name\": \"\", \"url\": \"\"}"
+  },
   "McpServerHttp.headers/invalid-item": {
    "error": "invalid type: boolean `true`, expected struct HttpHeader",
    "input": "{\"headers\": [true, {\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\", \"url\": \"\"}"
@@ -7376,6 +7588,10 @@
    "error": "missing field `name`",
    "input": "{\"headers\": [{}, {\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\", \"url\": \"\"}"
   },
+  "McpServerSse.headers/empty-list": {
+   "encoded": "{\"name\":\"\",\"url\":\"\",\"headers\":[]}",
+   "input": "{\"headers\": [], \"name\": \"\", \"url\": \"\"}"
+  },
   "McpServerSse.headers/invalid-item": {
    "error": "invalid type: boolean `true`, expected struct HttpHeader",
    "input": "{\"headers\": [true, {\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\", \"url\": \"\"}"
@@ -7460,6 +7676,10 @@
    "encoded": "{\"name\":\"\",\"command\":\"\",\"args\":[\"\"],\"env\":[{\"name\":\"\",\"value\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"args\": [\"\"], \"command\": \"\", \"env\": [{\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\"}"
   },
+  "McpServerStdio.args/empty-list": {
+   "encoded": "{\"name\":\"\",\"command\":\"\",\"args\":[],\"env\":[{\"name\":\"\",\"value\":\"\",\"_meta\":{\"k\":\"v\"}}]}",
+   "input": "{\"args\": [], \"command\": \"\", \"env\": [{\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\"}"
+  },
   "McpServerStdio.args/invalid-item": {
    "error": "invalid type: boolean `true`, expected a string",
    "input": "{\"args\": [true, \"\"], \"command\": \"\", \"env\": [{\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\"}"
@@ -7495,6 +7715,10 @@
   "McpServerStdio.env/empty-item": {
    "error": "missing field `name`",
    "input": "{\"args\": [\"\"], \"command\": \"\", \"env\": [{}, {\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"name\": \"\"}"
+  },
+  "McpServerStdio.env/empty-list": {
+   "encoded": "{\"name\":\"\",\"command\":\"\",\"args\":[\"\"],\"env\":[]}",
+   "input": "{\"args\": [\"\"], \"command\": \"\", \"env\": [], \"name\": \"\"}"
   },
   "McpServerStdio.env/invalid-item": {
    "error": "invalid type: boolean `true`, expected struct EnvVariable",
@@ -7896,6 +8120,10 @@
    "encoded": "{\"type\":\"_custom\",\"enum\":[\"\"]}",
    "input": "{\"enum\": [\"\"], \"type\": \"_custom\"}"
   },
+  "MultiSelectItems.type/custom-order": {
+   "encoded": "{\"type\":\"_custom\",\"alpha\":{\"y\":1,\"b\":2},\"enum\":[\"\"],\"mid\":null,\"zeta\":[3]}",
+   "input": "{\"zeta\": 1, \"enum\": [\"\"], \"type\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
+  },
   "MultiSelectItems.type/empty": {
    "encoded": "{\"type\":\"\",\"enum\":[\"\"]}",
    "input": "{\"enum\": [\"\"], \"type\": \"\"}"
@@ -8167,6 +8395,10 @@
   "NewSessionRequest.mcpServers/empty-item": {
    "error": "data did not match any variant of untagged enum McpServer",
    "input": "{\"cwd\": \"\", \"mcpServers\": [{}, {\"type\": \"http\", \"name\": \"\", \"url\": \"\", \"headers\": [{\"name\": \"\", \"value\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}]}"
+  },
+  "NewSessionRequest.mcpServers/empty-list": {
+   "encoded": "{\"cwd\":\"\",\"mcpServers\":[]}",
+   "input": "{\"cwd\": \"\", \"mcpServers\": []}"
   },
   "NewSessionRequest.mcpServers/index-tag": {
    "encoded": "{\"cwd\":\"\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"\",\"url\":\"\",\"headers\":[{\"name\":\"\",\"value\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}]}",
@@ -8792,6 +9024,10 @@
    "encoded": "{\"entries\":[{\"content\":\"\",\"priority\":\"high\",\"status\":\"pending\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"entries\": [{}, {\"content\": \"\", \"priority\": \"high\", \"status\": \"pending\", \"_meta\": {\"k\": \"v\"}}]}"
   },
+  "Plan.entries/empty-list": {
+   "encoded": "{\"entries\":[]}",
+   "input": "{\"entries\": []}"
+  },
   "Plan.entries/invalid-item": {
    "encoded": "{\"entries\":[{\"content\":\"\",\"priority\":\"high\",\"status\":\"pending\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"entries\": [true, {\"content\": \"\", \"priority\": \"high\", \"status\": \"pending\", \"_meta\": {\"k\": \"v\"}}]}"
@@ -9027,6 +9263,10 @@
   "PlanItems.entries/empty-item": {
    "encoded": "{\"planId\":\"\",\"entries\":[{\"content\":\"\",\"priority\":\"high\",\"status\":\"pending\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"entries\": [{}, {\"content\": \"\", \"priority\": \"high\", \"status\": \"pending\", \"_meta\": {\"k\": \"v\"}}], \"planId\": \"\"}"
+  },
+  "PlanItems.entries/empty-list": {
+   "encoded": "{\"planId\":\"\",\"entries\":[]}",
+   "input": "{\"entries\": [], \"planId\": \"\"}"
   },
   "PlanItems.entries/invalid-item": {
    "encoded": "{\"planId\":\"\",\"entries\":[{\"content\":\"\",\"priority\":\"high\",\"status\":\"pending\",\"_meta\":{\"k\":\"v\"}}]}",
@@ -9432,6 +9672,10 @@
    "encoded": "{\"sessionId\":\"\",\"prompt\":[{\"type\":\"text\",\"annotations\":{\"audience\":[\"assistant\"],\"lastModified\":\"\",\"priority\":0.5,\"_meta\":{\"k\":\"v\"}},\"text\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"prompt\": [{\"type\": \"text\", \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"_meta\": {\"k\": \"v\"}}], \"sessionId\": \"\"}"
   },
+  "PromptRequest.prompt/empty-list": {
+   "encoded": "{\"sessionId\":\"\",\"prompt\":[]}",
+   "input": "{\"prompt\": [], \"sessionId\": \"\"}"
+  },
   "PromptRequest.prompt/index-tag": {
    "error": "invalid type: integer `0`, expected variant identifier",
    "input": "{\"prompt\": [{\"_meta\": {\"k\": \"v\"}, \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"type\": 0}], \"sessionId\": \"\"}"
@@ -9587,6 +9831,10 @@
   "PromptSuggestion._meta/valid": {
    "encoded": "{\"prompt\":[{\"type\":\"text\",\"annotations\":{\"audience\":[\"assistant\"],\"lastModified\":\"\",\"priority\":0.5,\"_meta\":{\"k\":\"v\"}},\"text\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"prompt\": [{\"type\": \"text\", \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"_meta\": {\"k\": \"v\"}}]}"
+  },
+  "PromptSuggestion.prompt/empty-list": {
+   "encoded": "{\"prompt\":[]}",
+   "input": "{\"prompt\": []}"
   },
   "PromptSuggestion.prompt/index-tag": {
    "error": "invalid type: integer `0`, expected variant identifier",
@@ -9872,6 +10120,10 @@
    "encoded": "{\"suggestions\":[{\"prompt\":[{\"type\":\"text\",\"annotations\":{\"audience\":[\"assistant\"],\"lastModified\":\"\",\"priority\":0.5,\"_meta\":{\"k\":\"v\"}},\"text\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"suggestions\": [{}, {\"prompt\": [{\"type\": \"text\", \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}]}"
   },
+  "PromptSuggestionsUpdate.suggestions/empty-list": {
+   "encoded": "{\"suggestions\":[]}",
+   "input": "{\"suggestions\": []}"
+  },
   "PromptSuggestionsUpdate.suggestions/invalid-item": {
    "encoded": "{\"suggestions\":[{\"prompt\":[{\"type\":\"text\",\"annotations\":{\"audience\":[\"assistant\"],\"lastModified\":\"\",\"priority\":0.5,\"_meta\":{\"k\":\"v\"}},\"text\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"suggestions\": [true, {\"prompt\": [{\"type\": \"text\", \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"_meta\": {\"k\": \"v\"}}], \"_meta\": {\"k\": \"v\"}}]}"
@@ -10051,6 +10303,10 @@
   "ProviderInfo.required/null": {
    "error": "invalid type: null, expected a boolean",
    "input": "{\"providerId\": \"\", \"required\": null, \"supported\": [\"anthropic\"]}"
+  },
+  "ProviderInfo.supported/empty-list": {
+   "encoded": "{\"providerId\":\"\",\"supported\":[],\"required\":false}",
+   "input": "{\"providerId\": \"\", \"required\": false, \"supported\": []}"
   },
   "ProviderInfo.supported/invalid-item": {
    "encoded": "{\"providerId\":\"\",\"supported\":[\"anthropic\"],\"required\":false}",
@@ -10599,6 +10855,10 @@
   "RequestPermissionRequest._meta/valid": {
    "encoded": "{\"sessionId\":\"\",\"toolCall\":{\"toolCallId\":\"\"},\"options\":[{\"optionId\":\"\",\"name\":\"\",\"kind\":\"allow_once\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"options\": [{\"optionId\": \"\", \"name\": \"\", \"kind\": \"allow_once\", \"_meta\": {\"k\": \"v\"}}], \"sessionId\": \"\", \"toolCall\": {\"toolCallId\": \"\"}}"
+  },
+  "RequestPermissionRequest.options/empty-list": {
+   "encoded": "{\"sessionId\":\"\",\"toolCall\":{\"toolCallId\":\"\"},\"options\":[]}",
+   "input": "{\"options\": [], \"sessionId\": \"\", \"toolCall\": {\"toolCallId\": \"\"}}"
   },
   "RequestPermissionRequest.options/missing": {
    "error": "missing field `options`",
@@ -12032,6 +12292,10 @@
    "encoded": "{\"group\":\"\",\"name\":\"\",\"options\":[{\"value\":\"\",\"name\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"group\": \"\", \"name\": \"\", \"options\": [{}, {\"value\": \"\", \"name\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}]}"
   },
+  "SessionConfigSelectGroup.options/empty-list": {
+   "encoded": "{\"group\":\"\",\"name\":\"\",\"options\":[]}",
+   "input": "{\"group\": \"\", \"name\": \"\", \"options\": []}"
+  },
   "SessionConfigSelectGroup.options/invalid-item": {
    "encoded": "{\"group\":\"\",\"name\":\"\",\"options\":[{\"value\":\"\",\"name\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"group\": \"\", \"name\": \"\", \"options\": [true, {\"value\": \"\", \"name\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}]}"
@@ -12839,6 +13103,10 @@
   "SessionModeState.availableModes/empty-item": {
    "encoded": "{\"currentModeId\":\"\",\"availableModes\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"availableModes\": [{}, {\"id\": \"\", \"name\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}], \"currentModeId\": \"\"}"
+  },
+  "SessionModeState.availableModes/empty-list": {
+   "encoded": "{\"currentModeId\":\"\",\"availableModes\":[]}",
+   "input": "{\"availableModes\": [], \"currentModeId\": \"\"}"
   },
   "SessionModeState.availableModes/invalid-item": {
    "encoded": "{\"currentModeId\":\"\",\"availableModes\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}]}",
@@ -13904,6 +14172,10 @@
    "encoded": "{\"providerId\":\"\",\"apiType\":\"anthropic\",\"baseUrl\":\"\",\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"apiType\": \"anthropic\", \"baseUrl\": \"\", \"headers\": {}, \"providerId\": \"\"}"
   },
+  "SetProviderRequest.headers/map-order": {
+   "encoded": "{\"providerId\":\"\",\"apiType\":\"anthropic\",\"baseUrl\":\"\",\"headers\":{\"zeta\":\"\",\"alpha\":\"\",\"mid\":\"\"}}",
+   "input": "{\"apiType\": \"anthropic\", \"baseUrl\": \"\", \"headers\": {\"zeta\": \"\", \"alpha\": \"\", \"zeta\": \"\", \"mid\": \"\"}, \"providerId\": \"\"}"
+  },
   "SetProviderRequest.headers/null": {
    "error": "invalid type: null, expected a map",
    "input": "{\"apiType\": \"anthropic\", \"baseUrl\": \"\", \"headers\": null, \"providerId\": \"\"}"
@@ -14111,6 +14383,10 @@
   "SetSessionConfigOptionResponse.configOptions/empty-item": {
    "encoded": "{\"configOptions\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"\",\"options\":[],\"_meta\":{\"k\":\"v\"}}]}",
    "input": "{\"configOptions\": [{}, {\"id\": \"\", \"name\": \"\", \"description\": \"\", \"category\": \"mode\", \"_meta\": {\"k\": \"v\"}, \"type\": \"select\", \"currentValue\": \"\", \"options\": []}]}"
+  },
+  "SetSessionConfigOptionResponse.configOptions/empty-list": {
+   "encoded": "{\"configOptions\":[]}",
+   "input": "{\"configOptions\": []}"
   },
   "SetSessionConfigOptionResponse.configOptions/index-tag": {
    "encoded": "{\"configOptions\":[{\"id\":\"\",\"name\":\"\",\"description\":\"\",\"category\":\"mode\",\"type\":\"select\",\"currentValue\":\"\",\"options\":[],\"_meta\":{\"k\":\"v\"}}]}",
@@ -14396,6 +14672,10 @@
    "encoded": "{\"state\":\"_custom\"}",
    "input": "{\"state\": \"_custom\"}"
   },
+  "StateUpdate.state/custom-order": {
+   "encoded": "{\"state\":\"_custom\",\"zeta\":[3],\"alpha\":{\"y\":1,\"b\":2},\"mid\":null}",
+   "input": "{\"zeta\": 1, \"state\": \"_custom\", \"alpha\": {\"y\": 1, \"b\": 2}, \"zeta\": [3], \"mid\": null}"
+  },
   "StateUpdate.state/empty": {
    "encoded": "{\"state\":\"\"}",
    "input": "{\"state\": \"\"}"
@@ -14483,6 +14763,10 @@
   "StringMultiSelectItems._meta/valid": {
    "encoded": "{\"enum\":[\"\"],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"enum\": [\"\"]}"
+  },
+  "StringMultiSelectItems.enum/empty-list": {
+   "encoded": "{\"enum\":[]}",
+   "input": "{\"enum\": []}"
   },
   "StringMultiSelectItems.enum/missing": {
    "error": "missing field `enum`",
@@ -14935,6 +15219,10 @@
   "SystemPrompt._meta/valid": {
    "encoded": "{\"mode\":\"append\",\"content\":[{\"type\":\"text\",\"annotations\":{\"audience\":[\"assistant\"],\"lastModified\":\"\",\"priority\":0.5,\"_meta\":{\"k\":\"v\"}},\"text\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"content\": [{\"type\": \"text\", \"annotations\": {\"audience\": [\"assistant\"], \"lastModified\": \"\", \"priority\": 0.5, \"_meta\": {\"k\": \"v\"}}, \"text\": \"\", \"_meta\": {\"k\": \"v\"}}], \"mode\": \"append\"}"
+  },
+  "SystemPrompt.content/empty-list": {
+   "encoded": "{\"mode\":\"append\",\"content\":[]}",
+   "input": "{\"content\": [], \"mode\": \"append\"}"
   },
   "SystemPrompt.content/index-tag": {
    "error": "invalid type: integer `0`, expected variant identifier",
@@ -15455,6 +15743,10 @@
   "TitledMultiSelectItems._meta/valid": {
    "encoded": "{\"anyOf\":[{\"const\":\"\",\"title\":\"\",\"description\":\"\",\"_meta\":{\"k\":\"v\"}}],\"_meta\":{\"k\":\"v\"}}",
    "input": "{\"_meta\": {\"k\": \"v\"}, \"anyOf\": [{\"const\": \"\", \"title\": \"\", \"description\": \"\", \"_meta\": {\"k\": \"v\"}}]}"
+  },
+  "TitledMultiSelectItems.anyOf/empty-list": {
+   "encoded": "{\"anyOf\":[]}",
+   "input": "{\"anyOf\": []}"
   },
   "TitledMultiSelectItems.anyOf/missing": {
    "error": "missing field `anyOf`",
@@ -16817,7 +17109,7 @@
    "input": "{}"
   }
  },
- "crate": "agent-client-protocol-schema 1.19.0",
- "pin": "schema-v1.33.0-unstable",
+ "crate": "agent-client-protocol-schema 1.21.2",
+ "pin": "schema-v1.34.1-unstable",
  "protocol": "v1"
 }

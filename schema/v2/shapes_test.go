@@ -118,7 +118,7 @@ func TestCustomStopReasonKeepsOnlyItsOwnFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	idle := notification.Update.StateUpdate.Idle
-	if len(idle.StopReasonFields) != 1 || string(idle.StopReasonFields["detail"]) != "1" {
+	if detail, _ := idle.StopReasonFields.Get("detail"); len(idle.StopReasonFields) != 1 || string(detail) != "1" {
 		t.Fatalf("custom fields = %v", idle.StopReasonFields)
 	}
 	// Switching to a known reason drops the custom fields, as Rust does.
