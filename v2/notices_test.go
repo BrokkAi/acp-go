@@ -81,7 +81,7 @@ func TestSessionTrackerProjectsNoticesAndCompactionsWithoutCapabilities(t *testi
 	notifications := tracker.TrackerNotifications(nil)
 	for _, update := range []Update{
 		NewNoticeUpdate("s", schema.Notice{Severity: schema.NoticeSeverityInfo, Title: "heads up"}),
-		NewCompactionUpdate("s", schema.CompactionUpdate{CompactionID: "c", Status: schema.CompactionStatusCompleted}),
+		NewCompactionUpdate("s", schema.CompactionUpdate{CompactionID: "c", Status: schema.Nullable[schema.CompactionStatus]{Set: true, Value: schema.CompactionStatusCompleted}}),
 		NewCompactionSummaryChunkUpdate("s", schema.CompactionSummaryChunk{CompactionID: "c", Content: textBlock("kept")}),
 	} {
 		raw, err := json.Marshal(update)
@@ -113,7 +113,7 @@ func TestNoticeAndCompactionConstructorsProduceWireShapes(t *testing.T) {
 			Description: schema.Nullable[string]{Set: true, Value: "Retry later"},
 		}), `{"sessionId":"s","update":{"sessionUpdate":"notice","severity":"warning","title":"Provider degraded","description":"Retry later"}}`},
 		{NewCompactionUpdate("s", schema.CompactionUpdate{
-			CompactionID: "c", Status: schema.CompactionStatusCancelled,
+			CompactionID: "c", Status: schema.Nullable[schema.CompactionStatus]{Set: true, Value: schema.CompactionStatusCancelled},
 			Summary: schema.Nullable[[]schema.ContentBlock]{Set: true, Value: []schema.ContentBlock{}},
 			Error:   schema.Nullable[string]{Set: true, Null: true},
 			Meta:    schema.Nullable[schema.Meta]{Set: true, Value: schema.Meta{{Key: "k", Value: nil}}},

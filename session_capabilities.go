@@ -56,10 +56,12 @@ func SessionClientCapabilities(parts ...*schema.ClientSessionCapabilities) *sche
 // session update to a client with the given capabilities, live or in
 // session/load replay. In ACP v1 the agent must not send notice unless the
 // client advertised session.notices, compaction_update or
-// compaction_summary_chunk unless it advertised session.compaction, nor a
+// compaction_summary_chunk unless it advertised session.compaction, a
 // config_option_update that carries a type: "boolean" option unless it
-// advertised session.configOptions.boolean. Other updates need no client
-// capability.
+// advertised session.configOptions.boolean, plan_update or plan_removed
+// unless it advertised plan, nor subagent_update, session_message, or
+// session_message_chunk unless it advertised subagents. Other updates need no
+// client capability.
 //
 // A refusal is an *RPCError with code -32601, the error the agent runtime
 // returns for a host method the client did not advertise, so errors.As
@@ -85,6 +87,14 @@ func RequireSessionUpdateCapability(capabilities Capabilities, update schema.Ses
 			if option.Boolean != nil || option.Kind == schema.SessionConfigOptionKindBoolean {
 				return sessionUpdateNotAdvertised("session.configOptions.boolean")
 			}
+		}
+	case update.PlanUpdate != nil, update.PlanRemoved != nil:
+		if capabilities.Plan == nil {
+			return sessionUpdateNotAdvertised("plan")
+		}
+	case update.SubagentUpdate != nil, update.SessionMessage != nil, update.SessionMessageChunk != nil:
+		if capabilities.Subagents == nil {
+			return sessionUpdateNotAdvertised("subagents")
 		}
 	}
 	return nil

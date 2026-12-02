@@ -70,16 +70,18 @@ type ConfigOptionSetter interface {
 
 // ToolCallCanceller serves tool_call/cancel, which stops one tool call that
 // advertises capabilities.cancel, in the foreground or in the background. The
-// method has no initialize-time capability. An Agent without it answers every
-// tool_call/cancel with -32602 (Invalid params), as the reference SDK's v2
-// agent does, since it has no tool call it can cancel (see
-// ToolCallNotCancellableError).
+// method has no initialize-time capability: an Agent that advertises
+// capabilities.cancel on a tool call must implement it. An Agent without it
+// answers every tool_call/cancel with -32601 (Method not found), as the
+// reference SDK does since 5.5.0 (before, the SDK answered -32602 for it).
 //
 // Answer with the empty response once the cancellation is accepted, not once
 // the work has stopped; confirm it with a tool_call_update to a final status,
 // normally cancelled (completed or failed if the work finished first).
-// Answer ToolCallNotCancellableError for a tool call that is unknown,
-// already final, or not cancellable. Cancelling a tool call does not change
+// Answer -32002 with the session ID for an unknown or inactive session (an
+// announced child of an active session is not unknown), and
+// ToolCallNotCancellableError for a tool call of a known session that is
+// unknown, already final, or not cancellable. Cancelling a tool call does not change
 // the foreground state, and the Agent should stop advertising cancel once
 // the tool call is final.
 type ToolCallCanceller interface {
@@ -87,13 +89,16 @@ type ToolCallCanceller interface {
 }
 
 // TerminalCanceller serves terminal/cancel, which stops the process of one
-// terminal that advertises capabilities.cancel. An Agent without it answers
-// every terminal/cancel with -32602 (see TerminalNotCancellableError).
+// terminal that advertises capabilities.cancel. An Agent that advertises it
+// on a terminal must implement the method; one without it answers every
+// terminal/cancel with -32601 (Method not found).
 //
 // Answer with the empty response once the cancellation is accepted, and
-// confirm it with a terminal_update that sets exitStatus. Answer
-// TerminalNotCancellableError for a terminal that is unknown, has already
-// exited, or is not cancellable. Cancelling does not release the terminal,
+// confirm it with a terminal_update that sets exitStatus. Answer -32002 with
+// the session ID for an unknown or inactive session, and
+// TerminalNotCancellableError for a terminal of a known session that is
+// unknown, has already exited, or is not cancellable. Cancelling does not
+// release the terminal,
 // whose output stays available, and changes neither the foreground state nor
 // the status of a tool call that references the terminal.
 type TerminalCanceller interface {

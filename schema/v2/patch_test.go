@@ -237,12 +237,20 @@ func TestApplyMetaUpdate(t *testing.T) {
 	}
 
 	// The member order is Rust's: a patched key keeps its place, a new key
-	// is appended, and a removed key's place is taken by the last stored
-	// key (serde_json's Map::remove is swap_remove with preserve_order).
+	// is appended, and removing a key keeps the order of the others
+	// (apply_meta_update removes with shift_remove since schema crate 1.20;
+	// before, the last stored key moved into the removed key's place).
 	stored := meta(`{"zed.dev/kept":1,"zed.dev/removed":true,"acme.dev/nested":{"a":1,"b":2},"acme.dev/list":[1,2]}`)
 	ApplyMetaUpdate(&stored, meta(`{"zed.dev/removed":null,"zed.dev/absent":null,"acme.dev/nested":{"b":3,"c":null},"acme.dev/list":[3],"acme.dev/added":[],"acme.dev/big":18446744073709551615,"acme.dev/float":1.0}`))
-	if got, want := encode(stored), `{"zed.dev/kept":1,"acme.dev/list":[3],"acme.dev/nested":{"b":3,"c":null},"acme.dev/added":[],"acme.dev/big":18446744073709551615,"acme.dev/float":1.0}`; got != want {
+	if got, want := encode(stored), `{"zed.dev/kept":1,"acme.dev/nested":{"b":3,"c":null},"acme.dev/list":[3],"acme.dev/added":[],"acme.dev/big":18446744073709551615,"acme.dev/float":1.0}`; got != want {
 		t.Fatalf("patched = %s, want %s", got, want)
+	}
+
+	// Rust's meta_update_keeps_the_order_of_the_remaining_keys.
+	stored = meta(`{"zeta":1,"alpha":2,"mid":3,"last":4}`)
+	ApplyMetaUpdate(&stored, meta(`{"alpha":null}`))
+	if got, want := encode(stored), `{"zeta":1,"mid":3,"last":4}`; got != want {
+		t.Fatalf("after removing a key = %s, want %s", got, want)
 	}
 
 	original := meta(`{"zed.dev/kept":1}`)

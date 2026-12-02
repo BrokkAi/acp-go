@@ -9,9 +9,11 @@ import (
 
 // unstableClientCapabilities reads the client capabilities of initialize
 // params with the unstable schema, as the reference SDK reads them with its
-// unstable features, so the fields the stable schema drops
-// (clientCapabilities.subagents and .plan) are kept. An omitted, null, or
-// malformed capability is not advertised.
+// unstable features, for session updates sent as unstable or hand-built
+// params. The capabilities the gate reads are stable in v1
+// (clientCapabilities.subagents and .plan since schema crate 1.20), so the
+// stable schema reads the same values. An omitted, null, or malformed
+// capability is not advertised.
 func unstableClientCapabilities(params json.RawMessage) unstableschema.ClientCapabilities {
 	var request unstableschema.InitializeRequest
 	if err := json.Unmarshal(params, &request); err != nil || request.ClientCapabilities == nil {
@@ -27,10 +29,10 @@ func unstableClientCapabilities(params json.RawMessage) unstableschema.ClientCap
 // notice without session.notices, compaction_update and
 // compaction_summary_chunk without session.compaction, a config_option_update
 // carrying a boolean option without session.configOptions.boolean,
-// plan_update and plan_removed without the unstable plan capability, and
+// plan_update and plan_removed without the plan capability, and
 // subagent_update, session_message, and session_message_chunk without the
-// unstable subagents capability. Params that do not decode are refused by
-// their sessionUpdate tag for every kind the tag alone decides.
+// subagents capability. Params that do not decode are refused by their
+// sessionUpdate tag for every kind the tag alone decides.
 func requireUnstableSessionUpdate(capabilities unstableschema.ClientCapabilities, params any) error {
 	var notification unstableschema.SessionNotification
 	switch typed := params.(type) {

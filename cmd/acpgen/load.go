@@ -31,6 +31,12 @@ type rawSchema struct {
 	Minimum      *float64              `json:"minimum"`
 	MinLength    *int                  `json:"minLength"`
 	MaxLength    *int                  `json:"maxLength"`
+	// MinItems bounds a list. The schema states it on lists Rust does not
+	// check too, so minItemsFields records which ones Rust enforces.
+	MinItems *int `json:"minItems"`
+	// PropertyNames forbids member names. Rust enforces each use with a
+	// hand-written Deserialize, which propertyNameDefs names.
+	PropertyNames *rawSchema `json:"propertyNames"`
 	// The x-deserialize-* hints record the serde_with adapters the Rust
 	// schema crate decodes a field with.
 	//

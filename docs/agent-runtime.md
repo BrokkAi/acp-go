@@ -33,12 +33,12 @@ Before writing an update, the runtime refuses:
 | `notice` | `session.notices` |
 | Compaction updates | `session.compaction` |
 | `config_option_update` with a boolean option | `session.configOptions.boolean` |
+| `plan_update`, `plan_removed` | `plan` |
+| `subagent_update`, `session_message`, `session_message_chunk` | `subagents` |
 
 `Client.Notify` applies the same check to `session/update` params of every
-type, so history replay during `session/load` is gated too. For unstable or
-hand-built params it also refuses `plan_update` and `plan_removed` without the
-unstable `plan` capability, and the subagent updates without the unstable
-`subagents` capability.
+type, unstable and hand-built ones included, so history replay during
+`session/load` is gated too.
 
 A refusal is an `*acp.RPCError` with code `-32601`, like an unadvertised host
 method. `acp.RequireSessionUpdateCapability` exposes the check.
@@ -59,7 +59,7 @@ draft-v2 runtime does the same for `session/new` and `session/resume`.
 
 ## Version negotiation and initialization
 
-Version negotiation follows the reference Rust SDK 5.4.0:
+Version negotiation follows the reference Rust SDK 5.5.1:
 
 - The v1 runtime keeps v1's fallback-to-latest rule: any valid
   `protocolVersion` selects v1, and a request for a newer version reaches the

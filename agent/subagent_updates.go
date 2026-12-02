@@ -1,64 +1,20 @@
-package unstable
+package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 
-	"github.com/BrokkAi/acp-go"
-	"github.com/BrokkAi/acp-go/agent"
 	"github.com/BrokkAi/acp-go/internal/acpvalidate"
-	"github.com/BrokkAi/acp-go/internal/rpcctl"
-	schema "github.com/BrokkAi/acp-go/schema/unstable"
+	"github.com/BrokkAi/acp-go/schema"
 )
 
-// SubagentsClientCapabilities returns the v1 subagents client capability,
-// {}, for schema.ClientCapabilities.Subagents. It tells the agent that the
-// client understands subagent_update associations, session_message and
-// session_message_chunk, child work-state snapshots, and the restricted
-// child-session rules. A v1 agent must not send those updates without it;
-// send it with Initialize, since the stable acp.Capabilities cannot carry it:
-//
-//	capabilities := schema.ClientCapabilities{Subagents: unstable.SubagentsClientCapabilities()}
-//	initialization, err := unstable.Initialize(ctx, connection, capabilities, info)
-func SubagentsClientCapabilities() *schema.SubagentCapabilities {
-	return &schema.SubagentCapabilities{}
-}
-
-// Initialize negotiates ACP v1 exactly as acp.Connection.InitializeWithInfo
-// does, with the unstable client capabilities, which the stable
-// acp.Capabilities drops, and returns the agent's response decoded as the
-// unstable schema, which the facades in this package gate on. The client name
-// and version are required, and the response's protocolVersion is checked as
-// InitializeWithInfo checks it.
-func Initialize(ctx context.Context, connection *acp.Connection, capabilities schema.ClientCapabilities, info schema.Implementation) (schema.InitializeResponse, error) {
-	var result schema.InitializeResponse
-	if info.Name == "" || info.Version == "" {
-		return result, fmt.Errorf("client name and version are required")
-	}
-	request := schema.InitializeRequest{
-		ClientCapabilities: &capabilities,
-		ClientInfo:         &info,
-		ProtocolVersion:    schema.ProtocolVersion(acp.Version),
-	}
-	var raw json.RawMessage
-	if err := connection.Call(ctx, schema.InitializeMethodName, request, &raw); err != nil {
-		return result, err
-	}
-	if err := rpcctl.V1InitializeResult(raw); err != nil {
-		return result, err
-	}
-	return result, json.Unmarshal(raw, &result)
-}
-
-// AdvertisesSubagents reports whether client capabilities advertise
-// subagents. An agent reads it from the initialize request decoded as the
-// unstable schema; the v1 agent runtime checks it itself before writing a
-// subagent update (see NotifySubagentUpdate).
-func AdvertisesSubagents(capabilities *schema.ClientCapabilities) bool {
-	return capabilities != nil && capabilities.Subagents != nil
-}
+// Subagent sessions are part of the stable ACP v1 schema since schema crate
+// 1.20, so their senders take the stable schema types. A v1 client still
+// announces them with clientCapabilities.subagents, and an agent must not
+// send subagent_update, session_message, or session_message_chunk without
+// it: the runtime's Client.Notify refuses them before writing (see
+// acp.RequireSessionUpdateCapability). The client side is
+// github.com/BrokkAi/acp-go/unstable.SubagentTree.
 
 // Value returns a patch field that sets value, for the nullable patch fields
 // of schema.SubagentUpdate and schema.SessionMessage.
@@ -137,7 +93,7 @@ func SessionMessageChunkNotification(transcript schema.SessionId, chunk schema.S
 // additional directory that is not absolute. The v1
 // agent runtime's client refuses it, also before writing, when the client did
 // not advertise clientCapabilities.subagents.
-func NotifySubagentUpdate(ctx context.Context, client agent.Client, parent schema.SessionId, update schema.SubagentUpdate) error {
+func NotifySubagentUpdate(ctx context.Context, client Client, parent schema.SessionId, update schema.SubagentUpdate) error {
 	if client == nil {
 		return errors.New("subagent_update requires a client")
 	}
@@ -151,7 +107,7 @@ func NotifySubagentUpdate(ctx context.Context, client agent.Client, parent schem
 // association, the only v1 path for it: running or idle whenever observed
 // foreground work starts, resumes, or stops; requires_action while it is
 // blocked on the user; unknown when observability is lost.
-func NotifySubagentState(ctx context.Context, client agent.Client, parent, child schema.SessionId, state schema.StateUpdate) error {
+func NotifySubagentState(ctx context.Context, client Client, parent, child schema.SessionId, state schema.StateUpdate) error {
 	return NotifySubagentUpdate(ctx, client, parent, schema.SubagentUpdate{SessionID: child, State: Value(state)})
 }
 
@@ -159,7 +115,7 @@ func NotifySubagentState(ctx context.Context, client agent.Client, parent, child
 // of the session named by transcript. It fails before writing for a blank
 // transcript or message ID. The v1
 // agent runtime's client refuses it without clientCapabilities.subagents.
-func NotifySessionMessage(ctx context.Context, client agent.Client, transcript schema.SessionId, message schema.SessionMessage) error {
+func NotifySessionMessage(ctx context.Context, client Client, transcript schema.SessionId, message schema.SessionMessage) error {
 	if client == nil {
 		return errors.New("session_message requires a client")
 	}
@@ -175,7 +131,7 @@ func NotifySessionMessage(ctx context.Context, client agent.Client, transcript s
 // first chunk when they are known. It fails before writing for a blank
 // transcript or message ID. The v1 agent runtime's client refuses it without
 // clientCapabilities.subagents.
-func NotifySessionMessageChunk(ctx context.Context, client agent.Client, transcript schema.SessionId, chunk schema.SessionMessageChunk) error {
+func NotifySessionMessageChunk(ctx context.Context, client Client, transcript schema.SessionId, chunk schema.SessionMessageChunk) error {
 	if client == nil {
 		return errors.New("session_message_chunk requires a client")
 	}

@@ -556,7 +556,7 @@ func TestInitializeAdvertisesSubagents(t *testing.T) {
 	go func() {
 		var err error
 		initialization, err = acpunstable.Initialize(context.Background(), connection,
-			schema.ClientCapabilities{Subagents: acpunstable.SubagentsClientCapabilities()},
+			schema.ClientCapabilities{Subagents: &schema.SubagentCapabilities{}},
 			schema.Implementation{Name: "client", Version: "1.0.0"})
 		result <- err
 	}()
@@ -598,20 +598,20 @@ func (subagentAgent) NewSession(context.Context, agent.Client, stableschema.NewS
 }
 
 func (a subagentAgent) Prompt(ctx context.Context, client agent.Client, request stableschema.PromptRequest, _ agent.SessionUpdater) (stableschema.PromptResponse, error) {
-	parent := schema.SessionId(request.SessionID)
-	a.errs <- acpunstable.NotifySubagentUpdate(ctx, client, parent, schema.SubagentUpdate{
+	parent := stableschema.SessionId(request.SessionID)
+	a.errs <- agent.NotifySubagentUpdate(ctx, client, parent, stableschema.SubagentUpdate{
 		SessionID:    "child",
-		Title:        acpunstable.Value("Worker"),
-		Capabilities: acpunstable.Value(schema.SubagentSessionCapabilities{Cancel: &schema.SessionCancelCapabilities{}}),
-		Cwd:          acpunstable.Value("/work"),
+		Title:        agent.Value("Worker"),
+		Capabilities: agent.Value(stableschema.SubagentSessionCapabilities{Cancel: &stableschema.SessionCancelCapabilities{}}),
+		Cwd:          agent.Value("/work"),
 	})
-	a.errs <- acpunstable.NotifySubagentState(ctx, client, parent, "child", acpunstable.ErrorState(&schema.Error{Code: -32000, Message: "Authentication required"}))
-	a.errs <- acpunstable.NotifySessionMessage(ctx, client, parent, schema.SessionMessage{
+	a.errs <- agent.NotifySubagentState(ctx, client, parent, "child", agent.ErrorState(&stableschema.Error{Code: -32000, Message: "Authentication required"}))
+	a.errs <- agent.NotifySessionMessage(ctx, client, parent, stableschema.SessionMessage{
 		MessageID:          "m",
-		SenderSessionID:    acpunstable.Value[schema.SessionId]("parent"),
-		RecipientSessionID: acpunstable.Value[schema.SessionId]("child"),
+		SenderSessionID:    agent.Value[stableschema.SessionId]("parent"),
+		RecipientSessionID: agent.Value[stableschema.SessionId]("child"),
 	})
-	a.errs <- acpunstable.NotifySessionMessageChunk(ctx, client, parent, schema.SessionMessageChunk{MessageID: "m", Content: schema.ContentBlock{Text: &schema.TextContent{Text: "hi"}}})
+	a.errs <- agent.NotifySessionMessageChunk(ctx, client, parent, stableschema.SessionMessageChunk{MessageID: "m", Content: stableschema.ContentBlock{Text: &stableschema.TextContent{Text: "hi"}}})
 	// Hand-built updates are gated too.
 	a.errs <- client.Notify(ctx, schema.SessionUpdateMethodName, json.RawMessage(`{"sessionId":"parent","update":{"sessionUpdate":"subagent_update","sessionId":"raw"}}`))
 	a.errs <- client.Notify(ctx, schema.SessionUpdateMethodName, map[string]any{"sessionId": "parent", "update": map[string]any{"sessionUpdate": "session_message_chunk"}})
@@ -644,7 +644,7 @@ func TestAgentRuntimeGatesSubagentUpdatesOnTheClientCapability(t *testing.T) {
 		connection, errs := startSubagentAgent(t, projection.Notifications())
 		capabilities := schema.ClientCapabilities{}
 		if advertise {
-			capabilities.Subagents = acpunstable.SubagentsClientCapabilities()
+			capabilities.Subagents = &schema.SubagentCapabilities{}
 		}
 		if _, err := acpunstable.Initialize(ctx, connection, capabilities, schema.Implementation{Name: "client", Version: "1.0.0"}); err != nil {
 			t.Fatal(err)
@@ -688,18 +688,18 @@ func TestNotifySubagentUpdateValidatesBeforeWriting(t *testing.T) {
 	ctx := context.Background()
 	client := &paramsClient{}
 	for name, call := range map[string]func() error{
-		"blank": func() error { return acpunstable.NotifySubagentUpdate(ctx, client, "p", schema.SubagentUpdate{}) },
+		"blank": func() error { return agent.NotifySubagentUpdate(ctx, client, "p", stableschema.SubagentUpdate{}) },
 		"relative": func() error {
-			return acpunstable.NotifySubagentUpdate(ctx, client, "p", schema.SubagentUpdate{SessionID: "c", Cwd: acpunstable.Value("rel")})
+			return agent.NotifySubagentUpdate(ctx, client, "p", stableschema.SubagentUpdate{SessionID: "c", Cwd: agent.Value("rel")})
 		},
 		"dirs": func() error {
-			return acpunstable.NotifySubagentUpdate(ctx, client, "p", schema.SubagentUpdate{SessionID: "c", AdditionalDirectories: acpunstable.Value([]string{"rel"})})
+			return agent.NotifySubagentUpdate(ctx, client, "p", stableschema.SubagentUpdate{SessionID: "c", AdditionalDirectories: agent.Value([]string{"rel"})})
 		},
 		"blank message": func() error {
-			return acpunstable.NotifySessionMessage(ctx, client, "a", schema.SessionMessage{})
+			return agent.NotifySessionMessage(ctx, client, "a", stableschema.SessionMessage{})
 		},
 		"chunk id": func() error {
-			return acpunstable.NotifySessionMessageChunk(ctx, client, "a", schema.SessionMessageChunk{Content: schema.ContentBlock{Text: &schema.TextContent{}}})
+			return agent.NotifySessionMessageChunk(ctx, client, "a", stableschema.SessionMessageChunk{Content: stableschema.ContentBlock{Text: &stableschema.TextContent{}}})
 		},
 	} {
 		if err := call(); err == nil {
@@ -709,7 +709,7 @@ func TestNotifySubagentUpdateValidatesBeforeWriting(t *testing.T) {
 	if len(client.sent) != 0 {
 		t.Fatalf("invalid updates reached Notify: %v", client.sent)
 	}
-	if err := acpunstable.NotifySubagentUpdate(ctx, client, "p", schema.SubagentUpdate{SessionID: "c", Cwd: acpunstable.Null[string]()}); err != nil {
+	if err := agent.NotifySubagentUpdate(ctx, client, "p", stableschema.SubagentUpdate{SessionID: "c", Cwd: agent.Null[string]()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := encoded(t, client.sent[0]); got != canonical(t, `{"sessionId":"p","update":{"sessionUpdate":"subagent_update","sessionId":"c","cwd":null}}`) {
@@ -717,10 +717,10 @@ func TestNotifySubagentUpdateValidatesBeforeWriting(t *testing.T) {
 	}
 	// As in the reference SDK, the senders do not check what the RFD leaves
 	// to the agent: a self-association and inconsistent participants go out.
-	if err := acpunstable.NotifySubagentUpdate(ctx, client, "p", schema.SubagentUpdate{SessionID: "p"}); err != nil {
+	if err := agent.NotifySubagentUpdate(ctx, client, "p", stableschema.SubagentUpdate{SessionID: "p"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := acpunstable.NotifySessionMessage(ctx, client, "x", schema.SessionMessage{MessageID: "m", SenderSessionID: acpunstable.Value[schema.SessionId]("a"), RecipientSessionID: acpunstable.Value[schema.SessionId]("a")}); err != nil {
+	if err := agent.NotifySessionMessage(ctx, client, "x", stableschema.SessionMessage{MessageID: "m", SenderSessionID: agent.Value[stableschema.SessionId]("a"), RecipientSessionID: agent.Value[stableschema.SessionId]("a")}); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sent) != 3 {

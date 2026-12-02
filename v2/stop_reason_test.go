@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BrokkAi/acp-go"
+	"github.com/BrokkAi/acp-go/jsonvalue"
 	schema "github.com/BrokkAi/acp-go/schema/v2"
 )
 
@@ -121,7 +122,7 @@ func TestActiveWorkCompletesOnAnyIdle(t *testing.T) {
 	for name, test := range map[string]struct {
 		idle   string
 		reason *schema.StopReason
-		fields map[string]json.RawMessage
+		fields jsonvalue.IndexMap[json.RawMessage]
 	}{
 		"omitted":   {idle: ``},
 		"null":      {idle: `,"stopReason":null`},
@@ -130,9 +131,10 @@ func TestActiveWorkCompletesOnAnyIdle(t *testing.T) {
 		"custom": {
 			idle:   `,"stopReason":"_paused","resumeAt":"tomorrow","error":{"code":1,"message":"kept"}`,
 			reason: new(schema.StopReason("_paused")),
-			fields: map[string]json.RawMessage{
-				"resumeAt": json.RawMessage(`"tomorrow"`),
-				"error":    json.RawMessage(`{"code":1,"message":"kept"}`),
+			// In wire order, as Rust's IndexMap keeps them (schema crate 1.20).
+			fields: jsonvalue.IndexMap[json.RawMessage]{
+				{Key: "resumeAt", Value: json.RawMessage(`"tomorrow"`)},
+				{Key: "error", Value: json.RawMessage(`{"code":1,"message":"kept"}`)},
 			},
 		},
 		"background": {

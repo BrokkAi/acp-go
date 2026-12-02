@@ -2,8 +2,10 @@
 
 `github.com/BrokkAi/acp-go/v2` (imported as `acpv2` in the examples below) is a
 separate draft client for ACP v2, pinned to the official
-`schema-v2.0.0-alpha.17` artifacts in [`schema/v2`](../schema/v2). Those
-artifacts match Rust schema crate 1.19.0 byte for byte.
+`schema-v2.0.0-beta.3` artifacts in [`schema/v2`](../schema/v2). Those
+artifacts match Rust schema crate 1.21.2 byte for byte. Upstream moved ACP v2
+from Draft to Preview with schema crate 1.20; this module still calls its
+packages the draft-v2 surface, and they stay separate from v1.
 
 It supports initialization and version selection, `auth/login` and
 `auth/logout`, session creation, resume, list, delete, and close, prompt
@@ -82,9 +84,15 @@ omitted field from an explicit JSON `null`, such as message-content patches. A
 [connection.md](connection.md#generated-schema-types).)
 
 Draft-v2 upserts (`tool_call_update`, `terminal_update`, the message updates,
-`session_info_update`, and `compaction_update`) have a generated `ApplyUpdate`
-that applies a later update to stored entity state: omitted fields are
-unchanged, `null` clears, and values replace.
+`session_info_update`, `usage_update`, `compaction_update`, `subagent_update`,
+and `session_message`) have a generated `ApplyUpdate` that applies a later
+update to stored entity state: omitted fields are unchanged, `null` clears,
+and values replace.
+
+Since schema crate 1.20, `status` on `compaction_update` is a patch field too
+(`Nullable[CompactionStatus]`): an update may leave it out, and `null` resets
+it to `in_progress`. `_meta` on `usage_update` is a metadata patch like that
+of the other upserts.
 
 Their top-level `_meta` is a metadata patch applied by
 `schema.ApplyMetaUpdate`:
@@ -92,7 +100,32 @@ Their top-level `_meta` is a metadata patch applied by
 - `null` clears it.
 - An object patches it by top-level key: keys set to `null` are removed, and
   the others are replaced whole, without merging nested objects.
-- Members are left in the order Rust's `apply_meta_update` leaves them.
+- Members are left in the order Rust's `apply_meta_update` leaves them:
+  removing a key keeps the order of the others (schema crate 1.20).
+
+Maps keep the order of the wire since schema crate 1.20, as Rust's `IndexMap`
+does. The generated fields are a `jsonvalue.IndexMap`: an elicitation form's
+`Properties`, its accepted `Content` (so `acpv2.AcceptElicitation` takes an
+ordered map, written in the order given), and the other fields of a custom
+stop reason (`StopReasonFields`). The other members of an unknown union
+variant are written back in wire order as well.
+
+Schema crate 1.20 also made the decoders stricter where a wrong value does
+harm, and the generated decoders follow the Rust types exactly:
+
+- A `session/request_permission` request with an empty `options` list fails
+  to decode, so `acpv2.HandlePermissions` answers it with `-32602` before the
+  host runs.
+- A `TerminalSize` with zero `cols` or `rows` does not decode; on a
+  `terminal_update` such a `size` reads as not reported and the rest of the
+  update applies.
+- An elicitation with `requestId` rejects `sessionId` and `toolCallId` beside
+  it, a `null` in the scope member that is not used included.
+- A multi-select `items` is selected by its `type`: `"string"` needs `enum`,
+  and the titled `anyOf` form has no `type`.
+- `markdown` plans and `plan_removed` decode as typed variants
+  (`PlanUpdateContent.Markdown`, `SessionUpdate.PlanRemoved`) instead of
+  `Other`, as plan operations are stable.
 
 v1 is unchanged: there a `_meta` object still replaces the stored metadata as
 a whole.
@@ -112,7 +145,10 @@ thoughts, tool calls, terminals, compactions, session info, and usage by kind
 and ID, applying chunks in receive order, so live delivery and replay share
 one code path.
 
-- `Compactions` lists compactions in first-seen order.
+- `Compactions` lists compactions in first-seen order. A compaction starts
+  `in_progress`, keeps its status when an update leaves it out, and returns
+  to `in_progress` when an update sets it to `null`.
+- `Usage` keeps the latest `used` and `size`, and patches `cost` and `_meta`.
 - Notices need no client capability in v2. The projection keeps them as live
   events outside the timeline: `Notices` peeks and `DrainNotices` consumes.
 - Plans are not projected.
@@ -207,7 +243,12 @@ cancellation, and typed permission and elicitation callbacks.
 
 - Agents serve `tool_call/cancel` and `terminal/cancel` through the optional
   `ToolCallCanceller` and `TerminalCanceller`. Without them the runtime answers
-  `-32602`, as the reference SDK does.
+  `-32601` (Method not found), as the reference SDK does since 5.5.0; an agent
+  that advertises `capabilities.cancel` on a tool call or terminal must
+  implement the method. An implementing agent answers `-32002` with the
+  session ID for an unknown or inactive session and `-32602`
+  (`ToolCallNotCancellableError`, `TerminalNotCancellableError`) for an entity
+  of a known session that is unknown, final, or not cancellable.
 - `ForegroundPermissions` lets an agent stop waiting for its foreground
   permission requests on `session/cancel`, cancelling each with
   `$/cancel_request`, while requests for background work stay open.
@@ -323,7 +364,7 @@ and any other is normalized, and `-32022` is returned when no configured
 version fits.
 
 It uses the proxy-chains RFD's method names, as Rust `agent-client-protocol`
-5.4.0 does: a conductor sends `proxy/initialize` and wraps successor traffic in
+5.5.1 does: a conductor sends `proxy/initialize` and wraps successor traffic in
 `proxy/successor`. The pre-RFD underscore-prefixed names are not accepted.
 
 ## MCP over ACP

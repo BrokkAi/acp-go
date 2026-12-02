@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BrokkAi/acp-go"
+	"github.com/BrokkAi/acp-go/jsonvalue"
 	schema "github.com/BrokkAi/acp-go/schema/v2"
 )
 
@@ -87,8 +88,8 @@ func TestElicitationHelpersAndNotificationAdapters(t *testing.T) {
 		t.Fatalf("unknown notification errored: %v", err)
 	}
 
-	encoded, err := json.Marshal(AcceptElicitation(map[string]schema.ElicitationContentValue{
-		"ticket": "ACP-1",
+	encoded, err := json.Marshal(AcceptElicitation(jsonvalue.IndexMap[schema.ElicitationContentValue]{
+		{Key: "ticket", Value: "ACP-1"},
 	}))
 	if err != nil {
 		t.Fatal(err)

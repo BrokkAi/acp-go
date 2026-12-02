@@ -14,7 +14,7 @@ gated three ways:
    are unchanged.
 
 The wire shape mirrors the reference Rust crate
-`agent-client-protocol-http` 5.4.0 (unchanged since 5.0.0) and the transport RFD
+`agent-client-protocol-http` 5.5.1 (unchanged since 5.0.0) and the transport RFD
 (`streamable-http-websocket-transport`); status codes, bodies, and headers
 follow the Rust server.
 

@@ -8,25 +8,24 @@ import (
 
 	"github.com/BrokkAi/acp-go"
 	"github.com/BrokkAi/acp-go/internal/jsonline"
-	"github.com/BrokkAi/acp-go/internal/serdejson"
 	schema "github.com/BrokkAi/acp-go/schema/v2"
 )
 
-// ToolCallNotCancellableError is the -32602 (Invalid params) error for a
-// tool_call/cancel naming a tool call that is unknown, already final, or not
-// cancellable. It is the error the runtime answers when the Agent does not
-// implement ToolCallCanceller, exactly as the reference SDK's v2 agent does:
+// ToolCallNotCancellableError is the -32602 (Invalid params) error a
+// ToolCallCanceller answers for a tool_call/cancel naming a tool call of a
+// known session that is unknown, already final, or not cancellable, with
 // message "the tool call is unknown or not cancellable" and data
-// {"toolCallId": id}.
+// {"toolCallId": id}. For an unknown or inactive session answer -32002 with
+// the session ID instead (acpv2.SessionNotFound).
 func ToolCallNotCancellableError(toolCallID schema.ToolCallId) *acp.RPCError {
 	return entityCancelError("toolCallId", "tool call", string(toolCallID))
 }
 
-// TerminalNotCancellableError is the -32602 (Invalid params) error for a
-// terminal/cancel naming a terminal that is unknown, has already exited, or
-// is not cancellable, with message "the terminal is unknown or not
-// cancellable" and data {"terminalId": id}, as the runtime answers when the
-// Agent does not implement TerminalCanceller.
+// TerminalNotCancellableError is the -32602 (Invalid params) error a
+// TerminalCanceller answers for a terminal/cancel naming a terminal of a
+// known session that is unknown, has already exited, or is not cancellable,
+// with message "the terminal is unknown or not cancellable" and data
+// {"terminalId": id}.
 func TerminalNotCancellableError(terminalID schema.TerminalId) *acp.RPCError {
 	return entityCancelError("terminalId", "terminal", string(terminalID))
 }
@@ -44,25 +43,6 @@ func entityCancelData(key, id string) json.RawMessage {
 	data = append(data, ':')
 	data = append(data, jsonline.Quote([]byte(id))...)
 	return append(data, '}')
-}
-
-// unhandledEntityCancel answers a tool_call/cancel or terminal/cancel the
-// Agent does not serve, as the reference SDK's unhandled_v2_entity_cancel
-// does: without decoding the request, -32602 whose data holds the request's
-// toolCallId or terminalId when the params are an object carrying it as a
-// string, and no data otherwise.
-func unhandledEntityCancel(method string, raw json.RawMessage) *acp.RPCError {
-	key, label := "terminalId", "terminal"
-	if method == schema.ToolCallCancelMethodName {
-		key, label = "toolCallId", "tool call"
-	}
-	err := &acp.RPCError{Code: -32602, Message: "the " + label + " is unknown or not cancellable"}
-	if params, parseErr := serdejson.Parse(raw); parseErr == nil {
-		if id, ok := params.Get(key); ok && id.Kind == serdejson.String {
-			err.Data = entityCancelData(key, id.String)
-		}
-	}
-	return err
 }
 
 // errForegroundCancelled is the cause ForegroundPermissions gives the

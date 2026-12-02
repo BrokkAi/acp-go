@@ -6,6 +6,7 @@ import (
 
 	"github.com/BrokkAi/acp-go"
 	"github.com/BrokkAi/acp-go/internal/castparams"
+	"github.com/BrokkAi/acp-go/jsonvalue"
 	schema "github.com/BrokkAi/acp-go/schema/v2"
 )
 
@@ -21,9 +22,13 @@ func ElicitationClientCapabilities(form, url bool) *schema.ElicitationCapabiliti
 	return &capabilities
 }
 
-func AcceptElicitation(content map[string]schema.ElicitationContentValue) schema.CreateElicitationResponse {
+// AcceptElicitation answers a form with content, the submitted values by
+// property name. The content is written in the order it is given, as Rust's
+// IndexMap keeps it (schema crate 1.20); list the values in the order of the
+// form's properties.
+func AcceptElicitation(content jsonvalue.IndexMap[schema.ElicitationContentValue]) schema.CreateElicitationResponse {
 	return schema.CreateElicitationResponse{Accept: &schema.ElicitationAcceptAction{
-		Content: schema.Nullable[map[string]schema.ElicitationContentValue]{Set: true, Value: content},
+		Content: schema.Nullable[jsonvalue.IndexMap[schema.ElicitationContentValue]]{Set: true, Value: content},
 	}}
 }
 

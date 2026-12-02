@@ -61,6 +61,12 @@ type field struct {
 	// RawNone marks an optional raw JSON field whose null reads as nil
 	// (see markRawOptions).
 	RawNone bool
+	// MinItems is set on a list Rust rejects when it is empty (see
+	// minItemsFields): what its error says it expected.
+	MinItems string
+	// MapKind names the Rust type of a map field: "BTreeMap", "HashMap", or
+	// "IndexMap" (see v1MapFields).
+	MapKind string
 }
 
 // flattenInfo describes a tagged union flattened into its parent struct.
@@ -143,6 +149,19 @@ type typeDef struct {
 	// which Rust keeps in a flattened serde_json::Map: the other members are
 	// kept, in order, in its Extra field and written after the fields.
 	Extras bool
+	// ValueTag is set on a tagged union Rust picks the variant of by its tag
+	// member alone (see valueTagUnions).
+	ValueTag bool
+	// Scope is set on a union of the elicitation scopes, which Rust reads
+	// with a hand-written Deserialize (see scopeUnions).
+	Scope *scopeRule
+	// FlatEnum names the Rust enum an untagged union with shared fields
+	// flattens beside them (see flattenedEnums).
+	FlatEnum string
+	// SortedOpen is set on a union whose Rust Other type keeps its other
+	// fields in a BTreeMap, which writes them sorted by key; the others keep
+	// them in an IndexMap, in wire order (see v1SortedOpenVariants).
+	SortedOpen bool
 }
 
 // anyArm is one arm of a union of primitives.
@@ -159,11 +178,10 @@ type anyArm struct {
 // omission and null are equivalent. Within these defs such fields keep null
 // distinct as Nullable. Upserts also get an ApplyUpdate method that applies a
 // later update to stored entity state, patching the top-level _meta by key
-// (see the v2 Metadata Patches rule). UsageUpdate is not an entity upsert: its
-// _meta describes the notification and is not a patch. A field in optional is
-// a plain Rust Option even so: null reads as omission, and ApplyUpdate keeps
-// the stored value for both (CursorUpdate's anchor, fixed after the first
-// update).
+// (see the v2 Metadata Patches rule, which lists usage_update too since schema
+// crate 1.20). A field in optional is a plain Rust Option even so: null reads
+// as omission, and ApplyUpdate keeps the stored value for both (CursorUpdate's
+// anchor, fixed after the first update).
 var patchDefs = map[string]struct {
 	upsert   bool
 	optional []string
@@ -177,7 +195,7 @@ var patchDefs = map[string]struct {
 	"SubagentUpdate":    {upsert: true},
 	"TerminalUpdate":    {upsert: true},
 	"ToolCallUpdate":    {upsert: true},
-	"UsageUpdate":       {},
+	"UsageUpdate":       {upsert: true},
 	"UserMessage":       {upsert: true},
 }
 
@@ -199,10 +217,11 @@ func patchOptional(def, key string) bool {
 var v1PatchDefs = map[string][]string{
 	"CompactionUpdate":  {"summary", "error", "_meta"},
 	"SessionInfoUpdate": {"title", "updatedAt"},
-	// Unstable updates (present only in the unstable v1 pin).
-	"CursorUpdate":   {"capabilities", "_meta"},
+	// Subagent sessions, stable in v1 since schema crate 1.20.
 	"SessionMessage": {"senderSessionId", "recipientSessionId", "senderMessageId", "recipientMessageId", "content", "_meta"},
 	"SubagentUpdate": {"title", "description", "capabilities", "state", "cwd", "additionalDirectories", "_meta"},
+	// Unstable updates (present only in the unstable v1 pin).
+	"CursorUpdate": {"capabilities", "_meta"},
 }
 
 // rustEnumNames gives the Rust type name of a flattened union's enum when
@@ -218,11 +237,122 @@ var rustEnumNames = map[string]string{
 // nonZeroFields are the integer fields Rust decodes as a NonZero integer,
 // which rejects 0, keyed by def and field, with the lowest protocol version
 // where they are. The schema records them only as "minimum": 1, which it
-// also writes for plain integers Rust does not range-check (v2
-// TerminalSize). A listed field that is not an integer with minimum 1 fails
-// generation.
+// also writes for plain integers Rust does not range-check. A listed field
+// that is not an integer with minimum 1 fails generation.
 var nonZeroFields = map[string]int{
+	"TerminalSize.cols":     2, // v2 terminal.rs: NonZeroU16 since schema crate 1.20
+	"TerminalSize.rows":     2,
 	"ToolCallLocation.line": 2,
+}
+
+// minItemsFields are the list fields whose schema states "minItems", keyed by
+// def and field, with what Rust's error expects when it rejects an empty
+// list, or "" where Rust reads an empty list like any other (the schema
+// states the bound on lists Rust does not check too). A list with a bound
+// that is not listed fails generation, and every list field gets an empty
+// hint case, so the Rust outcome backs each entry.
+var minItemsFields = map[string]string{
+	"Diff.changes":                     "",
+	"PromptRequest.prompt":             "",
+	"PromptSuggestion.prompt":          "",
+	"SessionConfigSelectGroup.options": "",
+	"StringMultiSelectItems.enum":      "",
+	"StringPropertySchema.enum":        "",
+	"StringPropertySchema.oneOf":       "",
+	"SystemPrompt.content":             "",
+	"TitledMultiSelectItems.anyOf":     "",
+	// v2 client.rs deserialize_permission_options (schema crate 1.20): a
+	// Client cannot answer a request that offers nothing to select.
+	"RequestPermissionRequest.options": "at least one permission option",
+}
+
+// v1MapFields names the Rust map type of every v1 map field, keyed by def
+// and field. A BTreeMap writes its keys sorted; a HashMap in no order (the
+// encoders sort them, so the output is deterministic); an IndexMap keeps the
+// order of the wire, so its Go field is a jsonvalue.IndexMap. The v1 types
+// that were stable before schema crate 1.20 keep their BTreeMap and HashMap.
+// Every v2 map is an IndexMap. A v1 map field that is not listed fails
+// generation.
+var v1MapFields = map[string]string{
+	"AuthMethodTerminal.env":          "HashMap",  // v1 agent.rs
+	"ElicitationAcceptAction.content": "BTreeMap", // v1 elicitation.rs
+	"ElicitationSchema.properties":    "BTreeMap", // v1 elicitation.rs
+	"SetProviderRequest.headers":      "IndexMap", // v1 agent.rs, unstable_llm_providers
+}
+
+// v1SortedOpenVariants are the v1 unions whose Rust Other type keeps the
+// other fields of an unknown variant in a BTreeMap, which writes them sorted
+// by key (v1 elicitation.rs). Every other Other type keeps them in an
+// IndexMap, in wire order, since schema crate 1.20: all of v2, and the v1
+// types listed in v1OrderedOpenVariants. A v1 union with an open variant
+// that is in neither table fails generation.
+var v1SortedOpenVariants = map[string]bool{
+	"CreateElicitationRequest":  true, // OtherElicitationMode
+	"CreateElicitationResponse": true, // OtherElicitationAction
+	"ElicitationPropertySchema": true, // OtherElicitationPropertySchema
+	"MultiSelectItems":          true, // OtherMultiSelectItems
+}
+
+// v1OrderedOpenVariants are the v1 unions whose Rust Other type keeps an
+// IndexMap (v1 client.rs).
+var v1OrderedOpenVariants = map[string]bool{
+	"CursorAnchor": true, // OtherCursorAnchor
+	"StateUpdate":  true, // OtherStateUpdate
+}
+
+// valueTagUnions are the tagged unions whose hand-written Rust Deserialize
+// reads the value as a serde_json::Value and picks the variant by its tag
+// member alone, keyed by def, with the protocol version (v2
+// MultiSelectItems, since schema crate 1.20): a tag equal to a variant's
+// decodes as that variant, any other tag as the open variant, whose Rust
+// Other type requires a string tag ("`type` must be a string"), and a value
+// without the tag, an array or a scalar included, as the untagged variant.
+// The chosen variant's error is the union's. serde's derive would instead
+// try the untagged variants after a tagged one fails. A listed union that
+// does not have exactly that shape fails generation.
+var valueTagUnions = map[string]int{
+	"MultiSelectItems": 2,
+}
+
+// scopeRule describes the hand-written Deserialize of v2 ElicitationScope
+// (v2 elicitation.rs), which Rust flattens into the elicitation modes: the
+// scope is the session arm when Session's key is present and Request's is
+// not, and the request arm the other way around; anything else fails with
+// Neither. A request scope carrying one of Stray, the session arm's optional
+// keys, fails with that key's error (schema crate 1.20). The schema states
+// the same rules as propertyNames on the two arms.
+type scopeRule struct {
+	Session, Request string // variant Go names
+	SessionKey       string
+	RequestKey       string
+	Neither          string
+	Stray            map[string]string
+}
+
+// elicitationScopeRule is ElicitationScope's Deserialize.
+var elicitationScopeRule = scopeRule{
+	Session: "Session", Request: "Request",
+	SessionKey: "sessionId", RequestKey: "requestId",
+	Neither: "elicitation scope must include exactly one of `sessionId` or `requestId`",
+	Stray:   map[string]string{"toolCallId": "`toolCallId` requires `sessionId`"},
+}
+
+// scopeUnions are the v2 unions that flatten an ElicitationScope, keyed by
+// def. A v2 union of the two scope arms that is not listed fails generation.
+var scopeUnions = map[string]bool{
+	"ElicitationFormMode": true,
+	"ElicitationUrlMode":  true,
+}
+
+// propertyNameDefs are the defs whose schema states "propertyNames", with the
+// rule that implements it: the elicitation scope arms exclude each other's
+// keys (scopeUnions), and a titled multi-select item list never carries the
+// tag (valueTagUnions). A def with the keyword that is not listed fails
+// generation.
+var propertyNameDefs = map[string]string{
+	"ElicitationRequestScope": "scopeUnions",
+	"ElicitationSessionScope": "scopeUnions",
+	"TitledMultiSelectItems":  "valueTagUnions",
 }
 
 // flattenReservedKeys are wire keys Rust keeps out of a flattened union's
@@ -361,8 +491,8 @@ type stringTagRule struct {
 // AbsolutePath, so its path fields need no table. A listed field present in
 // the pin that is not a string or a list of strings fails generation.
 var pathFields = map[string]bool{
-	"CreateTerminalRequest.cwd":                   true,
-	"Diff.path":                                   true,
+	"CreateTerminalRequest.cwd": true,
+	"Diff.path":                 true,
 	"ForkSessionRequest.additionalDirectories":    true,
 	"ForkSessionRequest.cwd":                      true,
 	"ListSessionsRequest.cwd":                     true,
@@ -389,7 +519,7 @@ var pathFields = map[string]bool{
 // has untagged variants, keyed by def: Rust flattens that enum, which serde
 // reads as untagged, beside the shared fields, so an object no variant
 // decodes fails naming it. The schema inlines the enum without its name. An
-// unlisted union of that shape fails generation.
+// unlisted union of that shape fails generation, tagged or untagged.
 var flattenedEnums = map[string]string{
 	"CreateElicitationRequest":      "ElicitationMode",
 	"CreateElicitationResponse":     "ElicitationAction",
@@ -397,6 +527,10 @@ var flattenedEnums = map[string]string{
 	"SessionConfigOption":           "SessionConfigKind",
 	"SetSessionConfigOptionRequest": "SessionConfigOptionValue",
 	"InitialSessionConfigOption":    "SessionConfigOptionValue",
+	// v1 flattens the derived untagged ElicitationScope into the modes; v2
+	// reads it with a hand-written Deserialize (scopeUnions).
+	"ElicitationFormMode": "ElicitationScope",
+	"ElicitationUrlMode":  "ElicitationScope",
 }
 
 // lengthCheckedStrings are string newtypes whose hand-written Rust
@@ -554,6 +688,177 @@ func applyNonZeroFields(td *typeDef, def *rawSchema, protocol int) error {
 	return nil
 }
 
+// indexMapPrefix starts the Go type of a map Rust holds as an IndexMap.
+const indexMapPrefix = "jsonvalue.IndexMap["
+
+// mapElem returns the value type of a map-typed Go field type, and whether
+// the map keeps the order of the wire (a jsonvalue.IndexMap). An untyped
+// map[string]any is not a typed map.
+func mapElem(typ string) (elem string, ordered, ok bool) {
+	if elem, ok := strings.CutPrefix(typ, indexMapPrefix); ok {
+		return strings.TrimSuffix(elem, "]"), true, true
+	}
+	if elem, ok := strings.CutPrefix(typ, "map[string]"); ok && elem != "any" {
+		return elem, false, true
+	}
+	return "", false, false
+}
+
+// isMapType reports whether a Go field type is a typed map.
+func isMapType(typ string) bool {
+	_, _, ok := mapElem(typ)
+	return ok
+}
+
+// applyMapKinds records the Rust type of each map field and makes the Go
+// field of an IndexMap a jsonvalue.IndexMap, which keeps the order of the
+// wire. Every v2 map is an IndexMap; v1MapFields lists the v1 ones.
+func applyMapKinds(td *typeDef, protocol int) error {
+	apply := func(f *field) error {
+		elem, _, ok := mapElem(f.GoType)
+		if !ok {
+			return nil
+		}
+		f.MapKind = "IndexMap"
+		if protocol < 2 {
+			key := td.Name + "." + f.JSONName
+			if f.MapKind, ok = v1MapFields[key]; !ok {
+				return fmt.Errorf("%s: a v1 map field; add its Rust map type to v1MapFields", key)
+			}
+		}
+		switch f.MapKind {
+		case "IndexMap":
+			f.GoType = indexMapPrefix + elem + "]"
+		case "BTreeMap", "HashMap":
+		default:
+			return fmt.Errorf("%s.%s: unknown Rust map type %q", td.Name, f.JSONName, f.MapKind)
+		}
+		return nil
+	}
+	for i := range td.Fields {
+		if err := apply(&td.Fields[i]); err != nil {
+			return err
+		}
+	}
+	for j := range td.Variants {
+		for i := range td.Variants[j].Inline {
+			if err := apply(&td.Variants[j].Inline[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// applyMinItems marks the lists Rust rejects when empty (minItemsFields),
+// failing on a bounded list the table does not list, on a bound other than
+// one, and on an enforced list the decoders cannot check.
+func applyMinItems(td *typeDef, def *rawSchema) error {
+	for _, p := range sortedProps(def.Properties) {
+		inner := p.value.unwrap()
+		if inner == nil || inner.MinItems == nil {
+			continue
+		}
+		key := td.Name + "." + p.key
+		expected, ok := minItemsFields[key]
+		if !ok {
+			return fmt.Errorf("%s: a list with minItems; add whether Rust enforces it to minItemsFields", key)
+		}
+		if *inner.MinItems != 1 {
+			return fmt.Errorf("%s: minItems is %d, and only a bound of one is modeled", key, *inner.MinItems)
+		}
+		if expected == "" {
+			continue
+		}
+		found := false
+		for i := range td.Fields {
+			f := &td.Fields[i]
+			if f.JSONName != p.key {
+				continue
+			}
+			if !strings.HasPrefix(f.GoType, "[]") || !f.Required || f.Nullable || f.DefaultOnError || f.SkipInvalid || f.DefaultOnNull || f.Variant != "" {
+				return fmt.Errorf("%s: an enforced minItems on a field that is not a plain required list", key)
+			}
+			f.MinItems, found = expected, true
+		}
+		if !found {
+			return fmt.Errorf("%s: an enforced minItems on a property that is not a struct field", key)
+		}
+	}
+	return nil
+}
+
+// scopeArms are the payload defs of the two elicitation scope arms.
+var scopeArms = [2]string{"ElicitationSessionScope", "ElicitationRequestScope"}
+
+// isScopeUnion reports whether the def is an untagged union of exactly the
+// two elicitation scope arms.
+func isScopeUnion(td *typeDef) bool {
+	return td.Kind == kindUntaggedUnion && len(td.Variants) == 2 &&
+		td.Variants[0].Payload == scopeArms[0] && td.Variants[1].Payload == scopeArms[1]
+}
+
+// applyUnionRules applies valueTagUnions, scopeUnions, and the open-variant
+// map tables to a def.
+func applyUnionRules(td *typeDef, protocol int) error {
+	if since, ok := valueTagUnions[td.Name]; ok && protocol >= since {
+		if td.Kind != kindTaggedUnion || len(td.Fields) > 0 {
+			return fmt.Errorf("%s: valueTagUnions lists a def that is not a tagged union without shared fields", td.Name)
+		}
+		open, untagged := 0, 0
+		for _, v := range td.Variants {
+			switch {
+			case v.Open:
+				open++
+				if len(v.Inline) > 0 || len(v.OpenAnyOf) > 0 {
+					return fmt.Errorf("%s: valueTagUnions: the open variant requires fields", td.Name)
+				}
+			case v.Default:
+				untagged++
+				if v.Payload == "" {
+					return fmt.Errorf("%s: valueTagUnions: the untagged variant has an inline payload", td.Name)
+				}
+			case v.Const == "" || v.Payload == "":
+				return fmt.Errorf("%s: valueTagUnions: variant %s is not a tagged def", td.Name, v.GoName)
+			}
+		}
+		if open != 1 || untagged != 1 {
+			return fmt.Errorf("%s: valueTagUnions needs one open and one untagged variant", td.Name)
+		}
+		td.ValueTag = true
+	}
+	if protocol >= 2 {
+		switch listed := scopeUnions[td.Name]; {
+		case isScopeUnion(td) && !listed:
+			return fmt.Errorf("%s: a union of the elicitation scopes; add it to scopeUnions", td.Name)
+		case listed && !isScopeUnion(td):
+			return fmt.Errorf("%s: scopeUnions lists a def that is not a union of the elicitation scopes", td.Name)
+		case listed:
+			rule := elicitationScopeRule
+			if td.Variants[0].GoName != rule.Session || td.Variants[1].GoName != rule.Request {
+				return fmt.Errorf("%s: the scope variants are not %s and %s", td.Name, rule.Session, rule.Request)
+			}
+			td.Scope = &rule
+		}
+	}
+	if td.Kind == kindUntaggedUnion && len(td.Fields) > 0 {
+		var ok bool
+		if td.FlatEnum, ok = flattenedEnums[td.Name]; !ok {
+			return fmt.Errorf("%s: flattenedEnums does not name the Rust enum of this union", td.Name)
+		}
+	}
+	if td.Kind == kindTaggedUnion && hasOpenVariant(td) {
+		switch {
+		case protocol >= 2:
+		case v1SortedOpenVariants[td.Name]:
+			td.SortedOpen = true
+		case !v1OrderedOpenVariants[td.Name]:
+			return fmt.Errorf("%s: a v1 union with an open variant; add its Rust Other type's map to v1SortedOpenVariants or v1OrderedOpenVariants", td.Name)
+		}
+	}
+	return nil
+}
+
 type methodDesc struct {
 	Name               string
 	GoName             string
@@ -613,6 +918,18 @@ func buildIR(root *rootSchema, meta *metaFile, pin string) (*ir, error) {
 		}
 		if err := applyNonZeroFields(td, def, meta.ProtocolVersion); err != nil {
 			return nil, err
+		}
+		if err := applyMapKinds(td, meta.ProtocolVersion); err != nil {
+			return nil, err
+		}
+		if err := applyMinItems(td, def); err != nil {
+			return nil, err
+		}
+		if err := applyUnionRules(td, meta.ProtocolVersion); err != nil {
+			return nil, err
+		}
+		if _, ok := propertyNameDefs[name]; def.PropertyNames != nil && !ok {
+			return nil, fmt.Errorf("%s: a def with propertyNames; add the Rust rule that enforces it to propertyNameDefs", name)
 		}
 		if err := applyDecodeTables(td, meta.ProtocolVersion); err != nil {
 			return nil, err
@@ -1452,7 +1769,7 @@ func fieldFrom(prop string, ps *rawSchema, root *rootSchema, preserveNull bool) 
 	switch {
 	case strings.HasPrefix(f.GoType, "[]"):
 		f.ItemNullOK = admitsNull(inner.Items, root, map[string]bool{})
-	case strings.HasPrefix(f.GoType, "map[") || f.GoType == "Meta":
+	case isMapType(f.GoType) || f.GoType == "Meta":
 		var val *rawSchema
 		if isTrue(inner.Additional) || inner.Additional == nil || json.Unmarshal(inner.Additional, &val) != nil || val == nil {
 			f.ItemNullOK = true // arbitrary JSON values
@@ -1710,6 +2027,10 @@ var builtinGoTypes = map[string]bool{
 
 func collectRefs(goType string, out map[string]bool) {
 	goType = strings.TrimPrefix(goType, "[]")
+	if elem, _, ok := mapElem(goType); ok {
+		collectRefs(elem, out)
+		return
+	}
 	if idx := strings.Index(goType, "]"); strings.HasPrefix(goType, "map[") && idx >= 0 {
 		goType = goType[idx+1:]
 		goType = strings.TrimPrefix(goType, "[]")

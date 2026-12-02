@@ -12,9 +12,12 @@ import (
 // supplies the enclosing session ID and emits the session/update notification.
 // It refuses, without writing them to the wire, notice updates unless the
 // client advertised session.notices, compaction updates unless it advertised
-// session.compaction, and config_option_update payloads with boolean options
-// unless it advertised session.configOptions.boolean. A refusal is an
-// *acp.RPCError with code -32601, as for an unadvertised host method.
+// session.compaction, config_option_update payloads with boolean options
+// unless it advertised session.configOptions.boolean, plan_update and
+// plan_removed unless it advertised plan, and subagent_update,
+// session_message, and session_message_chunk unless it advertised subagents.
+// A refusal is an *acp.RPCError with code -32601, as for an unadvertised host
+// method.
 type SessionUpdater interface {
 	Update(schema.SessionUpdate) error
 }

@@ -184,7 +184,7 @@ func TestTrackerRequestsApplyPermissionSubjectInReceiveOrder(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close(); _ = peer.Close() })
 	initializeRaw(t, client, peer, bufio.NewReader(peer))
 
-	frames := `{"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{"sessionId":"s","title":"Allow?","options":[],` +
+	frames := `{"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{"sessionId":"s","title":"Allow?","options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}],` +
 		`"subject":{"type":"tool_call","toolCall":{"toolCallId":"call","status":"pending","_meta":{"stale":1,"keep":1}}}}}` + "\n" +
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"call","_meta":{"stale":null}}}}` + "\n" +
 		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"x"}}}}` + "\n"
@@ -275,8 +275,8 @@ func TestUpdateProjectionCompactionsSessionInfoAndUsage(t *testing.T) {
 		`{"sessionUpdate":"compaction_summary_chunk","compactionId":"c","content":`+text("early")+`}`,
 	)
 	compaction, _ := projection.Compaction("c")
-	if compaction.Status != schema.CompactionStatusInProgress {
-		t.Fatalf("first-seen status = %q", compaction.Status)
+	if status := compaction.Status; !status.Set || status.Null || status.Value != schema.CompactionStatusInProgress {
+		t.Fatalf("first-seen status = %+v", status)
 	}
 	applyWire(t, projection,
 		`{"sessionUpdate":"compaction_update","compactionId":"c","status":"failed","error":"boom","_meta":{"a":1}}`,
@@ -288,6 +288,18 @@ func TestUpdateProjectionCompactionsSessionInfoAndUsage(t *testing.T) {
 	applyWire(t, projection, `{"sessionUpdate":"compaction_update","compactionId":"c","status":"_custom","summary":[]}`)
 	compaction, _ = projection.Compaction("c")
 	assertWire(t, compaction, `{"compactionId":"c","status":"_custom","summary":[],"error":null,"_meta":{"a":1}}`)
+	// status is a patch field since schema crate 1.20: an update without it
+	// keeps the stored status, and null resets it to in_progress.
+	applyWire(t, projection, `{"sessionUpdate":"compaction_update","compactionId":"c","error":"late"}`)
+	compaction, _ = projection.Compaction("c")
+	assertWire(t, compaction, `{"compactionId":"c","status":"_custom","summary":[],"error":"late","_meta":{"a":1}}`)
+	applyWire(t, projection, `{"sessionUpdate":"compaction_update","compactionId":"c","status":null}`)
+	compaction, _ = projection.Compaction("c")
+	assertWire(t, compaction, `{"compactionId":"c","status":"in_progress","summary":[],"error":"late","_meta":{"a":1}}`)
+	// A compaction first seen without a status starts in progress.
+	applyWire(t, projection, `{"sessionUpdate":"compaction_update","compactionId":"d","summary":[]}`)
+	compaction, _ = projection.Compaction("d")
+	assertWire(t, compaction, `{"compactionId":"d","status":"in_progress","summary":[]}`)
 
 	if _, ok := projection.SessionInfo(); ok {
 		t.Fatal("session info before any update")
@@ -303,11 +315,16 @@ func TestUpdateProjectionCompactionsSessionInfoAndUsage(t *testing.T) {
 		`{"sessionUpdate":"usage_update","used":1,"size":10,"cost":{"amount":0.5,"currency":"USD"},"_meta":{"a":1}}`,
 		`{"sessionUpdate":"usage_update","used":2,"size":10}`,
 	)
+	// _meta is a metadata patch since schema crate 1.20, like that of the
+	// other upserts: an update without it keeps the stored metadata.
 	usage, _ := projection.Usage()
-	assertWire(t, usage, `{"used":2,"size":10,"cost":{"amount":0.5,"currency":"USD"}}`)
-	applyWire(t, projection, `{"sessionUpdate":"usage_update","used":3,"size":10,"cost":null}`)
+	assertWire(t, usage, `{"used":2,"size":10,"cost":{"amount":0.5,"currency":"USD"},"_meta":{"a":1}}`)
+	applyWire(t, projection, `{"sessionUpdate":"usage_update","used":3,"size":10,"cost":null,"_meta":{"a":null,"b":2}}`)
 	usage, _ = projection.Usage()
-	assertWire(t, usage, `{"used":3,"size":10,"cost":null}`)
+	assertWire(t, usage, `{"used":3,"size":10,"cost":null,"_meta":{"b":2}}`)
+	applyWire(t, projection, `{"sessionUpdate":"usage_update","used":4,"size":10,"_meta":null}`)
+	usage, _ = projection.Usage()
+	assertWire(t, usage, `{"used":4,"size":10,"cost":null,"_meta":null}`)
 }
 
 // Replaying the original updates in order reproduces the live state,

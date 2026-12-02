@@ -21,7 +21,8 @@
 // parse and to_string.
 //
 // The generated schema packages hold _meta and the other objects Rust holds
-// as a serde_json::Map as an Object (schema.Meta and v2.Meta are Object).
+// as a serde_json::Map as an Object (schema.Meta and v2.Meta are Object), and
+// the typed maps Rust holds as an IndexMap as an IndexMap.
 package jsonvalue
 
 import (
@@ -115,6 +116,7 @@ func (o *Object) Set(key string, value any) {
 
 // Delete removes the member named key and keeps the order of the others, as
 // serde_json's Map::shift_remove does. It reports whether key was present.
+// It is how Rust's apply_meta_update removes a key since schema crate 1.20.
 func (o *Object) Delete(key string) bool {
 	n := len(*o)
 	*o = slices.DeleteFunc(*o, func(m Member) bool { return m.Key == key })
@@ -123,8 +125,8 @@ func (o *Object) Delete(key string) bool {
 
 // SwapDelete removes the member named key as serde_json's Map::remove does
 // with preserve_order (swap_remove): the last member moves into its place.
-// It reports whether key was present. It is how Rust's apply_meta_update
-// removes a key.
+// It reports whether key was present. Rust's apply_meta_update removed a key
+// this way before schema crate 1.20; it now keeps the order (see Delete).
 func (o *Object) SwapDelete(key string) bool {
 	if o.hasRepeats() {
 		*o = o.merged()

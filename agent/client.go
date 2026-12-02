@@ -65,18 +65,18 @@ func (c *clientConnection) Call(ctx context.Context, method string, params, resu
 
 // Notify refuses, before writing to the wire, a session/update whose update
 // needs a client capability the client did not advertise (see
-// acp.RequireSessionUpdateCapability). The check covers params of type
+// acp.RequireSessionUpdateCapability): notice, compaction, and boolean config
+// options, plan_update and plan_removed, which need clientCapabilities.plan,
+// and subagent_update, session_message, and session_message_chunk, which
+// need clientCapabilities.subagents. The check covers params of type
 // acp.Update (schema.SessionNotification) or a pointer to one, so it applies
 // to session/load history replay as well as live updates.
 //
 // Any other params that encode as a session/update, such as a
-// schema/unstable.SessionNotification or hand-built JSON, are checked against
-// the client capabilities read with the unstable schema: the same notice,
-// compaction, and boolean config option gates, plus plan_update and
-// plan_removed, which need the unstable clientCapabilities.plan, and
-// subagent_update, session_message, and session_message_chunk, which need
-// the unstable clientCapabilities.subagents. Params that do not decode are
-// refused by their sessionUpdate tag where the tag alone decides.
+// schema/unstable.SessionNotification or hand-built JSON, get the same gates
+// against the client capabilities read with the unstable schema. Params that
+// do not decode are refused by their sessionUpdate tag where the tag alone
+// decides.
 func (c *clientConnection) Notify(ctx context.Context, method string, params any) error {
 	if method == schema.SessionUpdateMethodName {
 		var update *schema.SessionUpdate

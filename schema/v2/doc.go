@@ -19,7 +19,7 @@
 // A union flattened into its parent object is generated as plain fields on
 // the parent. IdleStateUpdate carries the stopReason discriminator as an
 // open StopReason string (custom and future values decode unchanged, with
-// their other fields in StopReasonFields) and the error variant's payload as
+// their other fields, in wire order, in StopReasonFields) and the error variant's payload as
 // its Error field, encoded only with StopReasonError. The state updates read
 // a malformed stopReason, error, background, or _meta as not reported, as
 // Rust does; elsewhere decoding is still strict (#82). Untyped "any other
@@ -38,13 +38,21 @@
 // null is encoded as an omitted field.
 //
 // The upsert updates (ToolCallUpdate, TerminalUpdate, UserMessage,
-// AgentMessage, AgentThought, SessionInfoUpdate, and CompactionUpdate) have
-// an ApplyUpdate method that applies a later update to stored entity state,
+// AgentMessage, AgentThought, SessionInfoUpdate, UsageUpdate,
+// CompactionUpdate, SubagentUpdate, and SessionMessage) have an ApplyUpdate
+// method that applies a later update to stored entity state,
 // as Rust's apply_update does. Their top-level _meta is a metadata patch,
 // applied by ApplyMetaUpdate: an object patches the stored metadata by
 // top-level key instead of replacing it. This differs from v1, where a _meta
 // object replaces the stored metadata as a whole, and from every other v2
 // _meta, which describes only the object carrying it.
+//
+// The maps the Rust schema crate holds as an IndexMap (schema crate 1.20) are
+// a jsonvalue.IndexMap, which keeps the order of the wire: an elicitation
+// form's Properties and its accepted Content, and the other fields of a
+// custom stop reason (StopReasonFields). The other members of an unknown
+// union variant are written back in wire order too.
+//
 // Integer formats retain their JSON Schema wire width; ProtocolVersion is a
 // uint16 and ErrorCode is an int32.
 //
