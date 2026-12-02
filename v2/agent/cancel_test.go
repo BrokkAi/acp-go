@@ -17,13 +17,14 @@ import (
 
 const initializeParams = `{"protocolVersion":2,"info":{"name":"c","version":"1"}}`
 
-// TestRuntimeAnswersUnhandledEntityCancelWithInvalidParams pins the
+// TestRuntimeAnswersUnhandledEntityCancelWithMethodNotFound pins the
 // reference SDK's answer to tool_call/cancel and terminal/cancel on a v2
-// agent without handlers (agent-client-protocol 5.0.0,
-// v2_agent_answers_unhandled_entity_cancel_with_invalid_params): -32600
-// before initialization, then -32602 whose data holds the request's ID when
-// it is a string, while other unknown methods keep -32601.
-func TestRuntimeAnswersUnhandledEntityCancelWithInvalidParams(t *testing.T) {
+// agent without handlers (agent-client-protocol 5.5.0,
+// v2_agent_answers_unhandled_entity_cancel_with_method_not_found): -32600
+// before initialization, then -32601 like any other unhandled method,
+// whatever the params. SDK 5.0 through 5.4 answered -32602 with the
+// request's ID instead.
+func TestRuntimeAnswersUnhandledEntityCancelWithMethodNotFound(t *testing.T) {
 	w, r := serveWire(t, func(in io.ReadCloser, out io.WriteCloser) error {
 		return New(&echoAgent{}).Serve(context.Background(), in, out)
 	})
@@ -34,36 +35,23 @@ func TestRuntimeAnswersUnhandledEntityCancelWithInvalidParams(t *testing.T) {
 	if got := exchange(t, w, r, 1, schema.InitializeMethodName, initializeParams); !strings.Contains(got, `"result"`) {
 		t.Fatalf("initialize answer = %s", got)
 	}
-	const (
-		toolCall = `"code":-32602,"message":"the tool call is unknown or not cancellable"`
-		terminal = `"code":-32602,"message":"the terminal is unknown or not cancellable"`
-	)
-	for i, tc := range []struct {
-		method, params, want string
-	}{
-		{schema.ToolCallCancelMethodName, `{"sessionId":"s","toolCallId":"c"}`, `{` + toolCall + `,"data":{"toolCallId":"c"}}`},
-		{schema.TerminalCancelMethodName, `{"sessionId":"s","terminalId":"t"}`, `{` + terminal + `,"data":{"terminalId":"t"}}`},
-		// The request is not decoded: a missing session or the other
-		// entity's ID does not matter, and a non-string ID gives no data.
-		{schema.ToolCallCancelMethodName, `{"toolCallId":"only"}`, `{` + toolCall + `,"data":{"toolCallId":"only"}}`},
-		{schema.ToolCallCancelMethodName, `{"sessionId":"s","terminalId":"t"}`, `{` + toolCall + `}`},
-		{schema.TerminalCancelMethodName, `{"sessionId":"s","terminalId":7}`, `{` + terminal + `}`},
-		{schema.ToolCallCancelMethodName, `[1]`, `{` + toolCall + `}`},
-		{schema.ToolCallCancelMethodName, `null`, `{` + toolCall + `}`},
-		{schema.TerminalCancelMethodName, ``, `{` + terminal + `}`},
-		// serde_json keeps the last value of a repeated member.
-		{schema.ToolCallCancelMethodName, `{"toolCallId":"a","toolCallId":"b\n\u00e9"}`, `{` + toolCall + `,"data":{"toolCallId":"b\né"}}`},
+	for i, tc := range []struct{ method, params string }{
+		{schema.ToolCallCancelMethodName, `{"sessionId":"s","toolCallId":"c"}`},
+		{schema.TerminalCancelMethodName, `{"sessionId":"s","terminalId":"t"}`},
+		// The request is not decoded.
+		{schema.ToolCallCancelMethodName, `{"toolCallId":"only"}`},
+		{schema.TerminalCancelMethodName, `{"sessionId":"s","terminalId":7}`},
+		{schema.ToolCallCancelMethodName, `[1]`},
+		{schema.ToolCallCancelMethodName, `null`},
+		{schema.TerminalCancelMethodName, ``},
 	} {
 		id := i + 2
-		want := `{"jsonrpc":"2.0","id":` + itoa(id) + `,"error":` + tc.want + `}`
-		if got := exchange(t, w, r, id, tc.method, tc.params); got != want {
+		if got, want := exchange(t, w, r, id, tc.method, tc.params), methodNotFoundLine(t, id, tc.method); got != want {
 			t.Fatalf("%s %s:\n got %s\nwant %s", tc.method, tc.params, got, want)
 		}
 	}
 	requireMethodsNotFound(t, w, r, []string{"_vendor/unknown"}, `{}`)
 }
-
-func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
 
 type cancellingAgent struct {
 	*echoAgent
@@ -72,6 +60,9 @@ type cancellingAgent struct {
 }
 
 func (a cancellingAgent) CancelToolCall(_ context.Context, _ Client, request schema.CancelToolCallRequest) (schema.CancelToolCallResponse, error) {
+	if request.SessionID != "s" {
+		return schema.CancelToolCallResponse{}, acpv2.SessionNotFoundError(request.SessionID)
+	}
 	if request.ToolCallID != "call" {
 		return schema.CancelToolCallResponse{}, ToolCallNotCancellableError(request.ToolCallID)
 	}
@@ -89,7 +80,11 @@ func (a cancellingAgent) CancelTerminal(_ context.Context, _ Client, request sch
 
 // TestRuntimeDispatchesEntityCancel serves both methods through the Agent's
 // handlers: decoded params reach them, malformed params answer
-// json_cast_params' -32602, and the exported errors match the runtime's own.
+// json_cast_params' -32602, and the handler's own errors are the answer:
+// -32602 for an entity that cannot be cancelled and -32002 with the session
+// ID for an unknown session, the codes the reference SDK's 5.5.0 test
+// (v2_agent_dispatches_entity_cancel_to_typed_and_catch_all_handlers)
+// requires of an implementing agent.
 func TestRuntimeDispatchesEntityCancel(t *testing.T) {
 	implementation := cancellingAgent{
 		echoAgent: &echoAgent{},
@@ -122,6 +117,10 @@ func TestRuntimeDispatchesEntityCancel(t *testing.T) {
 		`{"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"the terminal is unknown or not cancellable","data":{"terminalId":"gone"}}}`; got != want {
 		t.Fatalf("not cancellable:\n got %s\nwant %s", got, want)
 	}
+	if got, want := exchange(t, w, r, 5, schema.ToolCallCancelMethodName, `{"sessionId":"other","toolCallId":"call"}`),
+		`{"jsonrpc":"2.0","id":5,"error":{"code":-32002,"message":"Resource not found","data":{"sessionId":"other"}}}`; got != want {
+		t.Fatalf("unknown session:\n got %s\nwant %s", got, want)
+	}
 	for i, tc := range []paramsCase{
 		{schema.ToolCallCancelMethodName, "", "invalid type: null, expected struct CancelToolCallRequest", `null`},
 		{schema.ToolCallCancelMethodName, `{"sessionId":"s"}`, "missing field `toolCallId`", `{"sessionId":"s"}`},
@@ -133,7 +132,7 @@ func TestRuntimeDispatchesEntityCancel(t *testing.T) {
 }
 
 // TestRuntimeOverrideServesEntityCancel lets an override answer in place of
-// the default -32602, as a catch-all handler does in the reference SDK.
+// the default -32601, as a catch-all handler does in the reference SDK.
 func TestRuntimeOverrideServesEntityCancel(t *testing.T) {
 	runtime := New(&echoAgent{})
 	runtime.Overrides = map[string]acp.Handler{

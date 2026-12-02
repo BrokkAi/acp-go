@@ -60,7 +60,8 @@ type Runtime struct {
 	// tool_call/cancel and terminal/cancel are the runtime's own methods:
 	// an Agent implementing ToolCallCanceller or TerminalCanceller serves
 	// them, an override serves them in its place, and otherwise they answer
-	// -32602 rather than reaching Extensions.
+	// -32601 (Method not found), like the other optional methods, rather
+	// than reaching Extensions.
 	Overrides map[string]acp.Handler
 }
 
@@ -235,7 +236,7 @@ func (s *server) handle(ctx context.Context, method string, raw json.RawMessage)
 	case schema.ToolCallCancelMethodName:
 		implementation, ok := s.agent.(ToolCallCanceller)
 		if !ok {
-			return nil, unhandledEntityCancel(method, raw)
+			return nil, methodNotFound(method)
 		}
 		request, err := rpcparams.Decode[schema.CancelToolCallRequest](raw)
 		if err != nil {
@@ -245,7 +246,7 @@ func (s *server) handle(ctx context.Context, method string, raw json.RawMessage)
 	case schema.TerminalCancelMethodName:
 		implementation, ok := s.agent.(TerminalCanceller)
 		if !ok {
-			return nil, unhandledEntityCancel(method, raw)
+			return nil, methodNotFound(method)
 		}
 		request, err := rpcparams.Decode[schema.CancelTerminalRequest](raw)
 		if err != nil {
