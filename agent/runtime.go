@@ -306,7 +306,7 @@ func outgoing(method string, params json.RawMessage, notification bool) (json.Ra
 type initializeCommit struct {
 	clientCapabilities *schema.ClientCapabilities
 	// unstableCapabilities are the request's client capabilities read with
-	// the unstable schema, which keeps subagents and plan.
+	// the unstable schema, for session updates sent as unstable params.
 	unstableCapabilities unstableschema.ClientCapabilities
 	agentCapabilities    *schema.AgentCapabilities
 	sent                 json.RawMessage

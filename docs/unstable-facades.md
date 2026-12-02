@@ -96,9 +96,9 @@ initialization refuse to run.
 | `v2/unstable.AuthStatus`, `AuthStatusUpdates`, `AuthStatusHandler`, `NotifyAuthStatusUpdate` | `capabilities.auth.status` | Draft-v2 counterparts of the v1 auth-status surface, with the same checks. |
 | `v2/unstable.Install`, `Handle`, `Advertise` | — | The draft-v2 counterparts of `Install`, `Handle`, and `Advertise`. |
 | `Projection` | — | Client-side: folds plan operations and end-turn usage into ordered per-session state, hands notices and compactions to the stable `acp.SessionProjection` (see below), and subagent updates to its `SubagentTree` (`Projection.Subagents`). `Projection.Notifications` adapts `session/update` notifications. |
-| `SubagentsClientCapabilities`, `Initialize` | — | v1 client: the `clientCapabilities.subagents` value, and initialize with the unstable client capabilities, validated as `acp.Connection.InitializeWithInfo` validates. See [Subagent sessions](#subagent-sessions). |
+| `Initialize` | — | v1 client: initialize with the unstable client capabilities, returning the unstable initialize response, validated as `acp.Connection.InitializeWithInfo` validates. |
 | `SubagentTree` (v1 and draft v2) | `capabilities.cancel` on the child's association, for `Cancel` | Client-side parent/child tree, session-directed messages, the restricted-child allowlist (`CheckClientMethod`), single-child `Cancel`, and `Restore`, `Closed`, and `Disconnected` invalidation. |
-| `NotifySubagentUpdate`, `NotifySubagentState`, `NotifySessionMessage`, `NotifySessionMessageChunk` (v1 and draft v2) | v1: `clientCapabilities.subagents`, checked by the agent runtime's `Client.Notify` | Agent side, with the `*Notification` constructors, the work-state snapshots, and `Value`/`Null` patch fields. |
+| `NotifySubagentUpdate`, `NotifySubagentState`, `NotifySessionMessage`, `NotifySessionMessageChunk` (`agent` for v1, `v2/agent` for draft v2) | v1: `clientCapabilities.subagents`, checked by the agent runtime's `Client.Notify` | Agent side, with the `*Notification` constructors, the work-state snapshots, and `Value`/`Null` patch fields. |
 
 ## Agent-side dispatch
 
@@ -462,10 +462,10 @@ client through `agent.ClientFromContext` (`v2/agent.ClientFromContext`), so
 ## Subagent sessions
 
 Subagent sessions follow the [RFD](https://agentclientprotocol.com/rfds/subagents).
-In v1 they are unstable (the reference SDK's `unstable_subagents` feature) and
-live in `unstable`. Draft v2 includes them without a feature since schema
-crate 1.18, so their v2 helpers are stable: `SubagentTree` is in `v2` and the
-senders are in `v2/agent`. The schema crate only provides the types; the tree
+They are part of the stable schemas: v1 since schema crate 1.20, and draft v2,
+without a feature, since 1.18. The v2 helpers are stable: `SubagentTree` is in
+`v2` and the senders are in `v2/agent`. In v1 the senders are in `agent`, and
+`SubagentTree` is in `unstable`. The schema crate only provides the types; the tree
 and the senders are acp-go's. This section describes both versions. An agent exposes a
 child it delegates work to as its own session: `subagent_update` on the parent
 announces and patches the association, the child's own updates use its session
@@ -473,15 +473,17 @@ ID, and `session_message` upserts and `session_message_chunk` appends report
 messages between sessions.
 
 In v1 a client advertises `clientCapabilities.subagents: {}`, and an agent must
-not send any of these updates without it. The stable `acp.Capabilities` cannot
-carry the field, so initialize with `unstable.Initialize`, which sends the
-unstable client capabilities and validates the response as
-`acp.Connection.InitializeWithInfo` does:
+not send any of these updates without it. The stable `acp.Capabilities`
+carries the field:
 
 ```go
-capabilities := unstableschema.ClientCapabilities{Subagents: unstable.SubagentsClientCapabilities()}
-initialization, err := unstable.Initialize(ctx, connection, capabilities, info)
+capabilities := acp.Capabilities{Subagents: &schema.SubagentCapabilities{}}
+initialization, err := connection.InitializeWithInfo(ctx, capabilities, info)
 ```
+
+`unstable.Initialize` sends the unstable client capabilities, which have the
+same field, validates the response as `acp.Connection.InitializeWithInfo`
+does, and returns it decoded as the unstable schema for the facades here.
 
 The v1 agent runtime enforces it: its `Client.Notify` refuses the three update
 kinds with `-32601` before writing unless the client's initialize request
@@ -490,7 +492,7 @@ whatever the params type, typed or hand-built. It reads the client
 capabilities with the unstable schema and applies the other session-update
 gates to unstable and hand-built params too: `notice`, compaction, and
 boolean config options as for `acp.Update`, and `plan_update` and
-`plan_removed`, which need the unstable `clientCapabilities.plan`. Params that
+`plan_removed`, which need `clientCapabilities.plan`. Params that
 do not decode are refused by their `sessionUpdate` tag, in the named and the
 positional form, for every kind the tag alone decides. Draft v2 makes subagents part of
 the baseline session model: there is no capability, and the v2 runtime sends
@@ -592,7 +594,7 @@ connection: no child keeps a live state or control.
 ### Agent: senders
 
 `NotifySubagentUpdate`, `NotifySessionMessage`, and
-`NotifySessionMessageChunk` (`unstable` for v1, `v2/agent` for draft v2) send
+`NotifySessionMessageChunk` (`agent` for v1, `v2/agent` for draft v2) send
 the three updates through an `agent.Client` (`v2/agent.Client`), and the
 `*Notification` functions build them for replay or hand-wiring. `NotifySubagentState` reports a child's work state: in v1 on
 its parent's association, the only v1 path; in v2 as the child's own

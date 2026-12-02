@@ -283,6 +283,60 @@ func TestRequireSessionUpdateCapability(t *testing.T) {
 	}
 }
 
+// plan_update and plan_removed need clientCapabilities.plan, and
+// subagent_update, session_message, and session_message_chunk need
+// clientCapabilities.subagents, each on its own; an omitted or null
+// capability does not advertise. The plan update that replaces the whole
+// checklist needs no capability.
+func TestRequireSessionUpdateCapabilityGatesPlanAndSubagentUpdates(t *testing.T) {
+	plans := []schema.SessionUpdate{
+		{PlanUpdate: &schema.PlanUpdate{Plan: schema.PlanUpdateContent{Markdown: &schema.PlanMarkdown{PlanID: "p"}}}},
+		{PlanRemoved: &schema.PlanRemoved{PlanID: "p"}},
+	}
+	subagents := []schema.SessionUpdate{
+		{SubagentUpdate: &schema.SubagentUpdate{SessionID: "child"}},
+		{SessionMessage: &schema.SessionMessage{MessageID: "m"}},
+		{SessionMessageChunk: &schema.SessionMessageChunk{MessageID: "m", Content: NewTextContent("x")}},
+	}
+	refused := func(name string, capabilities Capabilities, updates []schema.SessionUpdate, capability string) {
+		t.Helper()
+		for i, update := range updates {
+			err := RequireSessionUpdateCapability(capabilities, update)
+			var rpcErr *RPCError
+			if !errors.As(err, &rpcErr) || rpcErr.Code != -32601 || rpcErr.Message != "client did not advertise "+capability+" support" {
+				t.Errorf("%s: %s update %d = %#v", name, capability, i, err)
+			}
+		}
+	}
+	allowed := func(name string, capabilities Capabilities, updates []schema.SessionUpdate) {
+		t.Helper()
+		for i, update := range updates {
+			if err := RequireSessionUpdateCapability(capabilities, update); err != nil {
+				t.Errorf("%s: update %d refused: %v", name, i, err)
+			}
+		}
+	}
+	var null Capabilities
+	if err := json.Unmarshal([]byte(`{"plan":null,"subagents":null}`), &null); err != nil {
+		t.Fatal(err)
+	}
+	for name, capabilities := range map[string]Capabilities{
+		"omitted": {},
+		"null":    null,
+		"session": {Session: SessionClientCapabilities(SessionNoticesClientCapabilities(), SessionCompactionClientCapabilities())},
+	} {
+		refused(name, capabilities, plans, "plan")
+		refused(name, capabilities, subagents, "subagents")
+		allowed(name, capabilities, []schema.SessionUpdate{{Plan: &schema.Plan{}}})
+	}
+	planOnly := Capabilities{Plan: &schema.PlanCapabilities{}}
+	allowed("plan", planOnly, plans)
+	refused("plan", planOnly, subagents, "subagents")
+	subagentsOnly := Capabilities{Subagents: &schema.SubagentCapabilities{}}
+	allowed("subagents", subagentsOnly, subagents)
+	refused("subagents", subagentsOnly, plans, "plan")
+}
+
 // A config_option_update with a boolean option needs
 // session.configOptions.boolean, whether the option was built in Go or
 // decoded from the wire; select-only updates need no capability.

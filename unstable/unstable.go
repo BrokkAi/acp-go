@@ -6,12 +6,13 @@ for the auth/status_update notification), and the session lifecycle requests
 that carry a client-provided system prompt (NewSession, LoadSession,
 ResumeSession, and ForkSession).
 
-Subagent sessions have a client side, SubagentTree (also carried by
-Projection), which tracks the parent/child tree, session-directed messages,
-and child work state, and permits only the child mutations an association
-advertises; and an agent side, NotifySubagentUpdate, NotifySubagentState,
-NotifySessionMessage, and NotifySessionMessageChunk. In v1 the client
-advertises SubagentsClientCapabilities, sent with Initialize.
+SubagentTree (also carried by Projection) is the client side of subagent
+sessions: it tracks the parent/child tree, session-directed messages, and
+child work state, and permits only the child mutations an association
+advertises. Subagent sessions are part of the stable v1 schema since schema
+crate 1.20: a client announces them with clientCapabilities.subagents, which
+the stable acp.Capabilities carries, and the agent-side senders
+(NotifySubagentUpdate and the rest) are in github.com/BrokkAi/acp-go/agent.
 
 Every method here lives behind its own package import because the ACP release
 marks the surface unstable and may change or remove it. Nothing in this package
@@ -19,8 +20,10 @@ is reachable from the stable `acp` or `v2` facades, and the generated bindings
 stay in `schema/unstable` and `schema/v2/unstable`.
 
 Capability gating reads the unstable initialize response, whose capability
-objects carry fields the stable schema does not publish. Decode the agent's
-initialize result into unstable.InitializeResponse to use these facades:
+objects carry fields the stable schema does not publish. Initialize
+negotiates v1 with the unstable client capabilities and returns it; or decode
+the agent's initialize result into unstable.InitializeResponse to use these
+facades:
 
 	var initialization unstable.InitializeResponse
 	json.Unmarshal(encodedInitializeResult, &initialization)
