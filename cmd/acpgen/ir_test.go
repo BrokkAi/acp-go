@@ -196,3 +196,151 @@ func TestStringLengthBoundsNeedTheRustCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestMapFieldsNeedTheirRustMapType covers v1MapFields: every v2 map is an
+// IndexMap and becomes a jsonvalue.IndexMap, which keeps the order of the
+// wire; a v1 map keeps the Rust type the table names; and a v1 map field
+// that is not listed fails generation, since the schema cannot tell a
+// BTreeMap from an IndexMap.
+func TestMapFieldsNeedTheirRustMapType(t *testing.T) {
+	headers := func() *rawSchema {
+		return &rawSchema{
+			Type: json.RawMessage(`"object"`),
+			Properties: map[string]*rawSchema{"headers": {
+				Type:       json.RawMessage(`"object"`),
+				Additional: json.RawMessage(`{"type": "string"}`),
+			}},
+		}
+	}
+	for _, tc := range []struct {
+		name     string
+		protocol int
+		goType   string
+		kind     string
+		wantErr  string
+	}{
+		{"SetProviderRequest", 2, "jsonvalue.IndexMap[string]", "IndexMap", ""},
+		{"SetProviderRequest", 1, "jsonvalue.IndexMap[string]", "IndexMap", ""},
+		{"Unlisted", 2, "jsonvalue.IndexMap[string]", "IndexMap", ""},
+		{"Unlisted", 1, "", "", "add its Rust map type to v1MapFields"},
+	} {
+		td, err := classify(tc.name, headers(), &rootSchema{}, tc.protocol >= 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = applyMapKinds(td, tc.protocol)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s v%d: error = %v, want %q", tc.name, tc.protocol, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || td.Fields[0].GoType != tc.goType || td.Fields[0].MapKind != tc.kind {
+			t.Errorf("%s v%d: field = %+v, %v; want %s (%s)", tc.name, tc.protocol, td.Fields[0], err, tc.goType, tc.kind)
+		}
+	}
+
+	// A v1 map Rust keeps in a BTreeMap stays a Go map, written sorted.
+	properties := &rawSchema{
+		Type: json.RawMessage(`"object"`),
+		Properties: map[string]*rawSchema{"properties": {
+			Type:       json.RawMessage(`"object"`),
+			Additional: json.RawMessage(`{"type": "string"}`),
+		}},
+	}
+	td, err := classify("ElicitationSchema", properties, &rootSchema{}, false)
+	if err == nil {
+		err = applyMapKinds(td, 1)
+	}
+	if err != nil || td.Fields[0].GoType != "map[string]string" || td.Fields[0].MapKind != "BTreeMap" {
+		t.Fatalf("ElicitationSchema.properties = %+v, %v; want a sorted map", td.Fields[0], err)
+	}
+}
+
+// TestBoundedListsNeedTheRustCheck covers minItemsFields: the schema bounds
+// lists Rust reads empty all the same, so a list with minItems fails
+// generation unless the table says whether Rust enforces it, and only an
+// enforced one is checked by the decoder.
+func TestBoundedListsNeedTheRustCheck(t *testing.T) {
+	one := 1
+	list := func(prop string) *rawSchema {
+		return &rawSchema{
+			Type:     json.RawMessage(`"object"`),
+			Required: []string{prop},
+			Properties: map[string]*rawSchema{prop: {
+				Type:     json.RawMessage(`"array"`),
+				Items:    &rawSchema{Type: json.RawMessage(`"string"`)},
+				MinItems: &one,
+			}},
+		}
+	}
+	for _, tc := range []struct {
+		name, prop string
+		minItems   string
+		wantErr    string
+	}{
+		{"RequestPermissionRequest", "options", "at least one permission option", ""},
+		{"PromptRequest", "prompt", "", ""},
+		{"Unlisted", "items", "", "add whether Rust enforces it to minItemsFields"},
+	} {
+		def := list(tc.prop)
+		td, err := classify(tc.name, def, &rootSchema{}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = applyMinItems(td, def)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s: error = %v, want %q", tc.name, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || td.Fields[0].MinItems != tc.minItems {
+			t.Errorf("%s.%s: MinItems = %q, %v; want %q", tc.name, tc.prop, td.Fields[0].MinItems, err, tc.minItems)
+		}
+	}
+
+	// An enforced bound on a list the decoders read leniently is not modeled.
+	lenient := list("options")
+	lenient.Properties["options"].SkipInvalidItems = true
+	td, err := classify("RequestPermissionRequest", lenient, &rootSchema{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyMinItems(td, lenient); err == nil || !strings.Contains(err.Error(), "not a plain required list") {
+		t.Fatalf("lenient list error = %v", err)
+	}
+}
+
+// TestOpenVariantsNeedTheirRustMapType covers the open-variant tables: the
+// Other type of every v2 union keeps its other fields in wire order, a v1
+// union must be listed as sorted (a BTreeMap) or ordered (an IndexMap), and
+// one that is listed nowhere fails generation.
+func TestOpenVariantsNeedTheirRustMapType(t *testing.T) {
+	open := func(name string) *typeDef {
+		return &typeDef{Name: name, Kind: kindTaggedUnion, TagJSON: "type", Variants: []variant{{GoName: "Other", Open: true}}}
+	}
+	for _, tc := range []struct {
+		name     string
+		protocol int
+		sorted   bool
+		wantErr  string
+	}{
+		{"MultiSelectItemsLike", 2, false, ""},
+		{"ElicitationPropertySchema", 1, true, ""},
+		{"StateUpdate", 1, false, ""},
+		{"Unlisted", 1, false, "v1SortedOpenVariants or v1OrderedOpenVariants"},
+	} {
+		td := open(tc.name)
+		err := applyUnionRules(td, tc.protocol)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%s v%d: error = %v, want %q", tc.name, tc.protocol, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || td.SortedOpen != tc.sorted {
+			t.Errorf("%s v%d: SortedOpen = %t, %v; want %t", tc.name, tc.protocol, td.SortedOpen, err, tc.sorted)
+		}
+	}
+}

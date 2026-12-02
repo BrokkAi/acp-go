@@ -217,10 +217,11 @@ func patchOptional(def, key string) bool {
 var v1PatchDefs = map[string][]string{
 	"CompactionUpdate":  {"summary", "error", "_meta"},
 	"SessionInfoUpdate": {"title", "updatedAt"},
-	// Unstable updates (present only in the unstable v1 pin).
-	"CursorUpdate":   {"capabilities", "_meta"},
+	// Subagent sessions, stable in v1 since schema crate 1.20.
 	"SessionMessage": {"senderSessionId", "recipientSessionId", "senderMessageId", "recipientMessageId", "content", "_meta"},
 	"SubagentUpdate": {"title", "description", "capabilities", "state", "cwd", "additionalDirectories", "_meta"},
+	// Unstable updates (present only in the unstable v1 pin).
+	"CursorUpdate": {"capabilities", "_meta"},
 }
 
 // rustEnumNames gives the Rust type name of a flattened union's enum when
