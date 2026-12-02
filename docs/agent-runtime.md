@@ -59,7 +59,7 @@ draft-v2 runtime does the same for `session/new` and `session/resume`.
 
 ## Version negotiation and initialization
 
-Version negotiation follows the reference Rust SDK 5.4.0:
+Version negotiation follows the reference Rust SDK 5.5.1:
 
 - The v1 runtime keeps v1's fallback-to-latest rule: any valid
   `protocolVersion` selects v1, and a request for a newer version reaches the

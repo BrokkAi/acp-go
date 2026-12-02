@@ -9,8 +9,8 @@ generator commands; this page is the review checklist that runs around them.
 The reference Rust SDK releases `agent-client-protocol` with a different
 `agent-client-protocol-schema = "=X.Y.Z"` pin, or that schema crate publishes a
 new version. [ROADMAP.md](../ROADMAP.md) records the current baseline: Rust
-`agent-client-protocol` 5.4.0 pins schema crate `=1.19.0` → ACP v1
-`schema-v1.33.0`, draft v2 `schema-v2.0.0-alpha.17`, and their `-unstable`
+`agent-client-protocol` 5.5.1 pins schema crate `=1.21.2` → ACP v1
+`schema-v1.34.1`, draft v2 `schema-v2.0.0-beta.3`, and their `-unstable`
 artifacts.
 
 The release assets the downloader fetches are the same files the schema crate
@@ -65,9 +65,9 @@ schema crate or when the Rust SDK moves its exact pin.
      Rust `Option`, like `CursorUpdate`'s `anchor`), and check that the
      Metadata Patches rule still lists the same updates. v1 otherwise treats `null` like
      omission; a v1 field that Rust models with `MaybeUndefined` (today
-     `CompactionUpdate`'s `summary`, `error`, and `_meta`, and
-     `SessionInfoUpdate`'s `title` and `updatedAt`, and in the unstable pin
-     `SessionMessage`'s and `SubagentUpdate`'s optional fields and
+     `CompactionUpdate`'s `summary`, `error`, and `_meta`,
+     `SessionInfoUpdate`'s `title` and `updatedAt`, and `SessionMessage`'s
+     and `SubagentUpdate`'s optional fields, and in the unstable pin
      `CursorUpdate`'s `capabilities` and `_meta`) is listed by def and field
      in `v1PatchDefs`, which keeps `null` distinct as `Nullable` without the
      v2 metadata patch helpers. A listed field that is missing, required, or
@@ -84,6 +84,21 @@ schema crate or when the Rust SDK moves its exact pin.
    - new `x-side` values or `meta.json` method groups (such as 1.15's
      `proxyMethods`): generation fails on a method outside the groups
      `cmd/acpgen` models, so teach it the group and its side constant;
+   - schema keywords the loader does not read. `cmd/acpgen/load.go` decodes
+     only the keywords it models and ignores the rest, so compare the
+     keywords the old and new artifacts use and read the Rust source for each
+     new one. Schema crate 1.20 added `propertyNames`, `if`/`then`/`else`,
+     `$anchor`, a root `allOf`, `x-methods`, `x-state`, and `x-scope`: the
+     first is enforced by hand-written Rust `Deserialize` impls
+     (`propertyNameDefs`), and the others validate the JSON-RPC envelope or
+     describe state for documentation and add no Rust types. A list with
+     `minItems` and a def with `propertyNames` fail generation until
+     `minItemsFields` and `propertyNameDefs` list them;
+   - map types. A v1 map field fails generation until `v1MapFields` names
+     its Rust type, and a v1 union with an open variant until
+     `v1SortedOpenVariants` or `v1OrderedOpenVariants` lists it; every v2 map
+     is an `IndexMap`. The `map-order` and `custom-order` hint cases check
+     each one against Rust;
    - `parity_gen_test.go` and `golden_test.go` updates, and any new goldens;
    - `hints_gen_test.go` and `testdata/hints_rust.json`: recapture the Rust
      outcomes (see [Decode rules](#decode-rules) and
@@ -190,6 +205,26 @@ Everything else decodes as serde does:
   The decoders carry this context as a `buffered` flag.
 - A flattened union is a Rust flattened `Option`: a stop reason that does not
   decode reads as not reported.
+- A map Rust holds as an `IndexMap` (schema crate 1.20: every v2 map, the v1
+  provider `headers`, and the other fields of a custom stop reason in both
+  versions) is a `jsonvalue.IndexMap` and keeps its members in wire order, a
+  repeated key at its first position with its last value. The v1 maps that
+  were stable before 1.20 are Go maps (`v1MapFields`).
+- A list Rust rejects when empty fails with its error, such as
+  ``invalid length 0, expected at least one permission option`` for the
+  `options` of a v2 `session/request_permission` (`minItemsFields`).
+- v2 `MultiSelectItems` is picked by its `type` member alone
+  (`valueTagUnions`): `"string"` is the string form, any other `type` the
+  unknown form (which must be a string), and a value without `type` the
+  titled form, whose error is then the union's.
+- The scope of a v2 elicitation is read as Rust's `ElicitationScope` reads it
+  (`scopeUnions`): `sessionId` without `requestId` is a session scope and
+  `requestId` without `sessionId` a request scope, a member set to `null`
+  counting as present; a request scope with `toolCallId` fails with
+  `` `toolCallId` requires `sessionId` ``, and both or neither with
+  ``elicitation scope must include exactly one of `sessionId` or `requestId` ``.
+  v1 derives the scope as an untagged enum, which takes the first arm that
+  decodes.
 - A struct without required fields decodes from top-level `null` as its zero
   value. That matches Rust on the wire: the generator requires the method
   payloads without required fields to be exactly the crate's
@@ -200,7 +235,21 @@ The rules the schema cannot express are tables in `cmd/acpgen/ir.go`, each
 checked at generation:
 
 - `nonZeroFields`: integers Rust decodes as `NonZero` (v2
-  `ToolCallLocation.line`).
+  `ToolCallLocation.line`, and v2 `TerminalSize.cols` and `rows` since schema
+  crate 1.20), whose errors expect ``a nonzero u16``.
+- `minItemsFields`: every list whose schema states `minItems`, with the
+  error of the ones Rust enforces. An unlisted bounded list fails generation.
+- `v1MapFields`: the Rust map type of every v1 map field (`BTreeMap`,
+  `HashMap`, or `IndexMap`).
+- `v1SortedOpenVariants` and `v1OrderedOpenVariants`: whether the Rust
+  `Other` type of each v1 union keeps its other fields in a `BTreeMap` or an
+  `IndexMap`.
+- `valueTagUnions`: unions whose hand-written Rust `Deserialize` picks the
+  variant by the tag member alone (v2 `MultiSelectItems`).
+- `scopeUnions`: the v2 unions that flatten `ElicitationScope`, with the
+  errors its hand-written `Deserialize` words.
+- `propertyNameDefs`: the defs whose schema states `propertyNames`, each
+  with the rule that implements it.
 - `flattenReservedKeys`: keys Rust keeps out of a custom stop reason.
 - `enumFallbacks`: closed enums with a `#[serde(other)]` member.
 - `mapOnlyStructs`: plain structs with a `#[serde(flatten)]` field in Rust,
@@ -221,7 +270,8 @@ checked at generation:
   expect a "path string". v2 names the type `AbsolutePath`, so it needs no
   table.
 - `flattenedEnums`: the Rust name of the enum each union with shared fields
-  and untagged variants flattens, which its errors name.
+  and untagged variants flattens, which its errors name (`ElicitationScope`
+  for the v1 elicitation modes).
 - `flattenAfter`: where each Rust struct declares the union it flattens
   beside its own fields, which sets where encoding writes the union's
   members.
@@ -231,12 +281,19 @@ checked at generation:
 Each package's generated `hints_gen_test.go` derives decode cases from the
 schema: valid, missing, `null`, and malformed values for every hinted field;
 missing and `null` for every required field; `null` items and values for
-every list and map; an unknown value and the map forms for every enum field,
+every list and map; an empty list for every required list; zero, a
+negative, and a string for every `NonZero` integer; several keys out of
+order, one repeated, for every map but a `HashMap`; an unknown value and the
+map forms for every enum field,
 an object for every union-of-primitives field, and an integer tag for every
 tagged-union field;
 the array form of every struct (short, long, and empty) and tagged union;
-and missing, `null`, non-string, empty, custom, integer, and bare known and
-custom tags for every tagged union. `scripts/capture_hint_fixtures.py` runs
+missing, `null`, non-string, empty, custom, integer, and bare known and
+custom tags for every tagged union; a custom tag with other members out of
+key order for every union with an open variant and every flattened union;
+and the scope members of every elicitation mode, known and custom, in each
+combination (both, neither, `null` in either, a tool call beside either,
+and an invalid value). `scripts/capture_hint_fixtures.py` runs
 them through `scripts/hintprobe`, a probe built on the pinned crate that
 decodes through `serde_json::Value` as the SDK does, and writes the outcomes
 to `testdata/hints_rust.json`. `TestDeserializeHints` requires the Go
@@ -302,10 +359,14 @@ the struct tags no longer drive encoding.
   compact, members in order, a repeated key once at its first position with
   its last value, numbers and escapes in serde_json's form. An open variant of
   a tagged union is written as Rust's `Other` type writes it: the tag, the
-  fields the type declares, then its other members sorted by key (a flattened
-  `BTreeMap`), without the keys of the enclosing struct, and for an
-  elicitation mode the keys of the scope that matched, without those of the
-  other scope.
+  fields the type declares, then its other members in wire order (a flattened
+  `IndexMap`, since schema crate 1.20) or, for the v1 elicitation unions,
+  sorted by key (a flattened `BTreeMap`), without the keys of the enclosing
+  struct, and for an elicitation mode the keys of the scope that decoded,
+  without those of the other scope.
+- A `jsonvalue.IndexMap` is written in the order it holds its members, a key
+  it repeats once at its first position with its last value; a Go map (a v1
+  `BTreeMap` or `HashMap`) sorted by key.
 - The other members of a struct whose schema admits additional properties
   (`McpError`, whose Rust type flattens a `serde_json::Map`) are kept, in
   wire order, in its `Extra` field and written after its fields.
@@ -326,9 +387,10 @@ the struct tags no longer drive encoding.
   form.
 
 `ApplyMetaUpdate` leaves the members in the order Rust's `apply_meta_update`
-does: a patched key keeps its place, a new key is appended, and a removed
-key's place is taken by the last stored key, since serde_json's `Map::remove`
-is `swap_remove` with `preserve_order` (`jsonvalue.Object.SwapDelete`).
+does: a patched key keeps its place, a new key is appended, and removing a
+key keeps the order of the others, since `apply_meta_update` removes with
+`shift_remove` (schema crate 1.20; `jsonvalue.Object.Delete`). Before 1.20 the
+last stored key moved into the removed key's place.
 
 `acp.Connection` writes params and results it encodes from a Go value with
 `serdewire.EncodeTyped`, which only undoes `json.Marshal`'s escapes and
@@ -369,7 +431,7 @@ draft-v2 agent runtimes, `agent.HandleClientHost` and its parts, the v2
 `HandleClientHost`, `acp.HandleElicitation`, `clienthost.Host`, the
 unstable `Handle` routes, and the `mcp` and `v2/mcp` routers for
 `mcp/message` envelopes and session setup params) decodes params as the
-reference SDK 5.4.0 does:
+reference SDK 5.5.1 does:
 
 - Absent params read as `null` for every message, as Rust's
   `params_from_transport` hands them over, so a message without params

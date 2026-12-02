@@ -12,7 +12,7 @@ Pure standard-library Go, wire-compatible with the reference Rust SDK.
 [![Go Reference](https://pkg.go.dev/badge/github.com/BrokkAi/acp-go.svg)](https://pkg.go.dev/github.com/BrokkAi/acp-go)
 [![Go version](https://img.shields.io/github/go-mod/go-version/BrokkAi/acp-go)](go.mod)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](licenses/README.md)
-[![Rust SDK parity](https://img.shields.io/badge/Rust%20SDK%20parity-5.4.0-orange)](ROADMAP.md)
+[![Rust SDK parity](https://img.shields.io/badge/Rust%20SDK%20parity-5.5.1-orange)](ROADMAP.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 [Quick start](#-quick-start) · [Why acp-go](#-why-acp-go) · [Protocol support](#-protocol-support) · [Packages](#-packages) · [Docs](#-documentation) · [Changelog](CHANGELOG.md)
@@ -33,11 +33,11 @@ go get github.com/BrokkAi/acp-go@latest
 ```
 
 > [!TIP]
-> **New in [v0.14.0](CHANGELOG.md#0140---2026-11-19):** behavior tracks Rust
-> `agent-client-protocol` 5.4.0. It adds client-provided system prompts on the
-> stable surfaces, retry-safe prompts with idempotency keys, `replay_complete`,
-> stable draft-v2 subagent sessions, `session/options`, and connections that
-> survive invalid UTF-8.
+> **New in [v0.15.0](CHANGELOG.md#0150---2026-12-02):** behavior tracks Rust
+> `agent-client-protocol` 5.5.1. Plan operations and subagent sessions are
+> stable in ACP v1, maps keep the order of the wire, draft v2 follows the
+> Preview schema (`2.0.0-beta.3`) with its stricter decoding and new patch
+> fields, and an unhandled `tool_call/cancel` answers `-32601`.
 
 ```mermaid
 flowchart LR
@@ -235,13 +235,13 @@ runnable example that `go test ./...` executes.
 
 | Surface | Status | Pinned to |
 |---|---|---|
-| ACP v1 | ✅ Stable | `schema-v1.33.0` |
-| ACP v2 | 🧪 Draft, separate packages | `schema-v2.0.0-alpha.17` |
-| Unstable ACP features | 🔒 Opt-in packages only | Rust schema crate 1.19.0 unstable artifacts |
-| Streamable HTTP and WebSocket | 🧪 Draft, opt-in | `agent-client-protocol-http` 5.4.0 |
+| ACP v1 | ✅ Stable | `schema-v1.34.1` |
+| ACP v2 | 🧪 Preview upstream, separate packages | `schema-v2.0.0-beta.3` |
+| Unstable ACP features | 🔒 Opt-in packages only | Rust schema crate 1.21.2 unstable artifacts |
+| Streamable HTTP and WebSocket | 🧪 Draft, opt-in | `agent-client-protocol-http` 5.5.1 |
 
-Every schema pin is the exact artifact set of Rust schema crate 1.19.0, which
-Rust `agent-client-protocol` 5.4.0 pins.
+Every schema pin is the exact artifact set of Rust schema crate 1.21.2, which
+Rust `agent-client-protocol` 5.5.1 pins.
 
 | Area | What you get |
 |---|---|
@@ -252,7 +252,7 @@ Rust `agent-client-protocol` 5.4.0 pins.
 | System prompts | Client-provided instructions on session setup, checked against what the agent advertises (stable since schema 1.16) |
 | Draft v2 | Prompt acceptance, idempotency keys, `replay_complete`, subagent sessions, background work, per-entity cancellation |
 | MCP | MCP servers on sessions, MCP-over-ACP, and a standard-library MCP server framework |
-| Unstable | Facades for `session/options`, fork, archive, status, titles, LLM providers, auth status, plan and usage projection, and v1 subagents; proxy chains through `proxyrouter`; generated types for session cursors, prompt suggestions, and agent skills |
+| Unstable | Facades for `session/options`, fork, archive, status, titles, LLM providers, auth status, plan and usage projection, and the v1 subagent tree; proxy chains through `proxyrouter`; generated types for session cursors, prompt suggestions, and agent skills |
 
 During the `0.x` series, minor releases may contain breaking API changes; the
 [changelog](CHANGELOG.md) lists every one. Use `@master` for unreleased

@@ -4,6 +4,125 @@ All notable changes to this project are documented in this file. Release
 entries use [Semantic Versioning](https://semver.org/); during the `0.x`
 series, minor releases may contain breaking API changes.
 
+## 0.15.0 - 2026-12-02
+
+The behavioral reference moves to Rust `agent-client-protocol` **5.5.1**, which
+pins `agent-client-protocol-schema` `=1.21.2`: ACP v1 `schema-v1.34.1`, ACP v2
+`schema-v2.0.0-beta.3`, and their unstable artifacts, byte for byte. Upstream
+moved ACP v2 from Draft to Preview with schema crate 1.20; this module keeps
+its separate draft-v2 packages. Every generated package is regenerated, and
+the recaptured Rust decode and encode outcomes pass in all four.
+
+### Added
+
+- Plan operations and subagent sessions in the stable v1 schema, stable since
+  schema crate 1.20 (Rust 5.5):
+  - `schema` gains `PlanUpdate`, `PlanRemoved`, `PlanUpdateContent` (items and
+    markdown plans), `PlanId`, and `PlanCapabilities`; `SubagentUpdate`,
+    `SessionMessage`, `SessionMessageChunk`, `StateUpdate` with its running,
+    idle, requires-action, and unknown states, `SessionReference`, and the
+    subagent capability types.
+  - `schema.SessionUpdate` decodes `plan_update`, `plan_removed`,
+    `subagent_update`, `session_message`, and `session_message_chunk`,
+    `schema.ToolCallContent` a `session` reference, and
+    `schema.ClientCapabilities` carries `plan` and `subagents`. Before, the
+    stable types rejected these updates as unknown variants.
+  - `agent` gains the v1 subagent update senders, taking the stable types:
+    `NotifySubagentUpdate`, `NotifySubagentState`, `NotifySessionMessage`,
+    `NotifySessionMessageChunk`, the `*Notification` builders, the state
+    constructors (`RunningState`, `RequiresActionState`, `UnknownState`,
+    `IdleState`, `ErrorState`), and `Value` and `Null`.
+  - `acp.RequireSessionUpdateCapability` and the v1 agent runtime gate the
+    stable-typed updates as they gate the unstable ones: `plan_update` and
+    `plan_removed` need `clientCapabilities.plan`, and `subagent_update`,
+    `session_message`, and `session_message_chunk` need
+    `clientCapabilities.subagents`. `acp.Capabilities` carries both.
+- Plan operations in the stable draft-v2 schema: `schema/v2` gains
+  `PlanMarkdown`, `PlanRemoved`, `PlanUpdateContent.Markdown`, and
+  `SessionUpdate.PlanRemoved`.
+- `jsonvalue.IndexMap`, a JSON object with typed values that keeps its
+  members in order, as the Rust schema crate's `IndexMap` does since 1.20,
+  with `Get`, `Set`, `Delete`, `Keys`, and `Merged`.
+- `schema/v2.UsageUpdate.ApplyUpdate`: `usage_update` is an upsert whose
+  `_meta` is a metadata patch (schema crate 1.20).
+- `cmd/acpgen` models the Rust rules the schema cannot express that 1.20
+  added, each as a table checked at generation: the Rust map type of every v1
+  map and unknown-variant payload (`v1MapFields`, `v1SortedOpenVariants`),
+  lists Rust rejects when empty (`minItemsFields`), unions picked by their tag
+  member alone (`valueTagUnions`), and the elicitation scope
+  (`scopeUnions`). A bounded list, a `propertyNames` rule, or a v1 map it
+  does not know fails generation.
+- New generated hint cases, captured from the Rust crate like the others:
+  several keys out of order for every map and unknown variant, an empty list
+  for every required list, zero for every non-zero integer, and every
+  combination of the elicitation scope members.
+
+### Changed
+
+- **Breaking (wire):** maps keep the order of the wire instead of being
+  sorted, as Rust's `IndexMap` does since schema crate 1.20. This covers
+  every draft-v2 map (an elicitation form's `properties` and its accepted
+  `content`), the other members of every unknown draft-v2 union variant, the
+  unstable provider `headers` in both versions, and in v1 the other members
+  of a custom state update, stop reason, and cursor anchor. The v1 types that
+  were stable before 1.20 keep their sorted maps, as in Rust.
+- **Breaking (API):** the fields holding those maps are a
+  `jsonvalue.IndexMap` instead of a Go map: `schema/v2`
+  `ElicitationSchema.Properties`, `ElicitationAcceptAction.Content`, and
+  `IdleStateUpdate.StopReasonFields`; `schema/unstable` and
+  `schema/v2/unstable` `SetProviderRequest.Headers`; and `schema/unstable`
+  `IdleStateUpdate.StopReasonFields`. `acpv2.AcceptElicitation` takes an
+  ordered map, and `acpv2.WorkResult.StopReasonFields` is one.
+- **Breaking (wire):** a draft-v2 agent without `ToolCallCanceller` or
+  `TerminalCanceller` answers `tool_call/cancel` and `terminal/cancel` with
+  `-32601` (Method not found), as Rust 5.5 does (#509), instead of `-32602`
+  with the request's ID. `ToolCallNotCancellableError` and
+  `TerminalNotCancellableError` remain the `-32602` an implementing agent
+  answers for an entity it cannot cancel.
+- **Breaking (wire):** the draft-v2 decoders reject what the Rust types
+  reject since schema crate 1.20:
+  - a `session/request_permission` request with an empty `options` list
+    (`invalid length 0, expected at least one permission option`), which
+    `acpv2.HandlePermissions` and `HandleClientHost` answer with `-32602`
+    before the host runs;
+  - a `TerminalSize` with zero `cols` or `rows`; on a `terminal_update` such
+    a `size` reads as not reported and the rest of the update applies;
+  - an elicitation whose `requestId` comes with `toolCallId`, or with
+    `sessionId` (also when either is `null`). The second already failed in
+    Rust 5.4, and the Go decoders accepted it;
+  - a multi-select `items` whose `type` does not select its form: `"string"`
+    needs `enum`, another `type` is the unknown form, and only a value
+    without `type` is the titled `anyOf` form.
+- **Breaking (API):** draft-v2 `CompactionUpdate.Status` is a patch field,
+  `Nullable[CompactionStatus]`: an update may leave it out, and `null` resets
+  it to `in_progress`. `acpv2.UpdateProjection` keeps the stored status when
+  an update omits it and stores `in_progress` for `null`.
+- **Breaking (wire):** draft-v2 `usage_update` `_meta` is a metadata patch.
+  An explicit `null` is kept and written, and `acpv2.UpdateProjection`
+  patches the stored usage metadata by key instead of replacing it with each
+  report.
+- **Breaking (wire):** `schema/v2.ApplyMetaUpdate` keeps the order of the
+  remaining keys when it removes one, as Rust's `apply_meta_update` does
+  since schema crate 1.20. Before, the last stored key moved into the
+  removed key's place.
+- **Breaking (API):** draft-v2 `markdown` plans and `plan_removed` decode as
+  their typed variants (`PlanUpdateContent.Markdown`,
+  `SessionUpdate.PlanRemoved`) instead of `Other`, so code that read them
+  from the `Other` payload must use the typed fields.
+- **Breaking (API):** the v1 subagent update senders move out of `unstable`
+  into `agent` (see Added), because subagents are stable in v1 since schema
+  crate 1.20. They take the stable `schema` types, so a state built with
+  them cannot carry the idle `usage`, which is still unstable; behavior is
+  otherwise unchanged. `unstable.SubagentsClientCapabilities` and
+  `unstable.AdvertisesSubagents` are removed: `acp.Capabilities.Subagents`
+  and the request's `ClientCapabilities.Subagents` express both.
+  `unstable.Initialize`, the v1 `SubagentTree`, and `unstable.Projection`
+  stay in `unstable`.
+- The errors of a v1 elicitation mode that carries no valid scope name
+  Rust's `ElicitationScope`, and a custom v1 elicitation mode writes the
+  scope that decoded when both scope members are present. The new hint cases
+  found both differences; they predate this pin.
+
 ## 0.14.0 - 2026-11-19
 
 The behavioral reference moves to Rust `agent-client-protocol` **5.4.0**, which

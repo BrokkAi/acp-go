@@ -2,8 +2,8 @@
 
 ACP's optional features live in the generated `schema/unstable` and
 `schema/v2/unstable` packages, which already expose every request, response,
-and notification type from Rust schema crate 1.19.0's unstable artifacts (the
-crate the reference Rust SDK `agent-client-protocol` 5.4.0 pins).
+and notification type from Rust schema crate 1.21.2's unstable artifacts (the
+crate the reference Rust SDK `agent-client-protocol` 5.5.1 pins).
 `github.com/BrokkAi/acp-go/unstable` (v1) and
 `github.com/BrokkAi/acp-go/v2/unstable` (draft v2) add narrow typed facades on
 top where a capability check or a composite invariant earns its keep, and never
@@ -21,7 +21,7 @@ capability. The facades below keep serving it on `session/fork`, which stays
 unstable, and on the unstable lifecycle requests, which also carry initial
 `configOptions`.
 
-Some unstable surfaces in the 1.19.0 pin are generated but have no facade
+Some unstable surfaces in the 1.21.2 pin are generated but have no facade
 yet: proxy chains (`proxy/initialize`, `proxy/successor`, registered with
 `SideProxy`), session cursors (`cursor_update` and `cursorId` on
 `session/fork`), prompt suggestions (`prompt_suggestions_update`), agent
@@ -68,7 +68,7 @@ initialization refuse to run.
 
 | Facade | Gate | Notes |
 |---|---|---|
-| `ListProviders`, `SetProvider`, `DisableProvider` | `agentCapabilities.providers` | Requires a non-blank provider ID before writing. |
+| `ListProviders`, `SetProvider`, `DisableProvider` | `agentCapabilities.providers` | Requires a non-blank provider ID before writing. `SetProviderRequest.Headers` is a `jsonvalue.IndexMap`, written in the order given, as Rust's `IndexMap` is since schema crate 1.20. |
 | `ForkSession` | `sessionCapabilities.fork` | Requires a session ID and an absolute `cwd`; additional directories need `sessionCapabilities.additionalDirectories`, which the protocol requires before a client sends them, and must be absolute; rejects inline MCP servers so MCP stays behind its own import; checks `systemPrompt` (see [Client-provided system prompts](#client-provided-system-prompts)); requires a non-blank forked session ID in the response. |
 | `NewSession`, `LoadSession`, `ResumeSession` | — / `loadSession` / `sessionCapabilities.resume` | The unstable lifecycle requests, which can carry a `systemPrompt` (the reference SDK's `_from` helpers). Same path, MCP, and `systemPrompt` checks as `ForkSession`; load and resume need a session ID; `mcpServers` goes out as `[]` where v1 requires it; session/new needs a non-blank session ID in the response. |
 | `MessageClient` | — | Consumer side of the request-scoped `mcp/message` binding: requires a server ID, request ID, and inner MCP method, rejects duplicate active IDs, routes request-scoped notifications to the owning call, and cancels through the outer ACP request. Implemented for v1 and draft v2. |
@@ -638,7 +638,7 @@ accept the unstable server transports, including the native `acp` variant.
 ## MCP-over-ACP methods: a request-scoped message mover
 
 The native MCP-over-ACP *methods* are still open from #10. The pinned schemas
-(`schema-v1.33.0` and `schema-v2.0.0-alpha.17`) model the request-scoped
+(`schema-v1.34.1` and `schema-v2.0.0-beta.3`) model the request-scoped
 binding that upstream shipped in
 [agentclientprotocol/agent-client-protocol#2223](https://github.com/agentclientprotocol/agent-client-protocol/pull/2223):
 `mcp/connect` and `mcp/disconnect` are gone, and each `mcp/message` request
@@ -671,7 +671,7 @@ cancellation.
 ## MCP server framework
 
 `mcp` and `v2/mcp` also carry a standard-library MCP server framework that
-mirrors Rust `agent-client-protocol` 5.4.0's `mcp_server` module (unchanged since 5.0.0) and the tool
+mirrors Rust `agent-client-protocol` 5.5.1's `mcp_server` module (unchanged since 5.0.0) and the tool
 semantics of `agent-client-protocol-rmcp`'s `rmcp_3` builder (rmcp 3.4.0),
 without an MCP SDK. The framework types are aliases of one internal
 implementation, so `mcp.Server` and the v2 `mcp.Server` are the same type:

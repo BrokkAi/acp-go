@@ -19,7 +19,10 @@
 //   - Integer formats retain their JSON Schema wire width (for example,
 //     ProtocolVersion is uint16 and ErrorCode is int32).
 //   - Union variants with unrecognized tags decode into the Other variant,
-//     preserving the raw payload for proxying.
+//     preserving the raw payload for proxying. Its other members are written
+//     back sorted by key where the Rust type keeps them in a BTreeMap (the
+//     elicitation unions) and in wire order where it keeps an IndexMap (a
+//     custom state and stop reason, since schema crate 1.20).
 //   - Encoding writes what the Rust schema crate writes with serde_json:
 //     fields in Rust declaration order, None left out, defaults Rust always
 //     writes filled in, and f64 values with a decimal point or exponent

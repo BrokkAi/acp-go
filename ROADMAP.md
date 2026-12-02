@@ -6,12 +6,14 @@ Protocol, with v1 and draft-v2 behavior aligned to the
 
 ## Reference baseline
 
-The behavioral reference is Rust `agent-client-protocol` **5.4.0**, which pins
-`agent-client-protocol-schema` **`=1.19.0`**. That schema crate publishes ACP
-v1 **`schema-v1.33.0`** and draft ACP v2 **`schema-v2.0.0-alpha.17`**, and our
-pinned stable and unstable artifacts are byte-for-byte identical to it. The
-generated types cover the whole 1.19.0 surface; the 5.1–5.4 behavior built on
-the newer types is tracked under "Schema crate 1.16–1.19 follow-ups" below.
+The behavioral reference is Rust `agent-client-protocol` **5.5.1**, which pins
+`agent-client-protocol-schema` **`=1.21.2`**. That schema crate publishes ACP
+v1 **`schema-v1.34.1`** and ACP v2 **`schema-v2.0.0-beta.3`** (upstream moved
+v2 from Draft to Preview with schema crate 1.20; this module still calls its
+packages draft v2), and our pinned stable and unstable artifacts are
+byte-for-byte identical to it. The generated types cover the whole 1.21.2
+surface; the 5.5 behavior built on the newer types is tracked under "Schema
+crate 1.20–1.21 follow-ups" below.
 
 ## Status
 
@@ -194,11 +196,19 @@ only remaining work.
   the cookbook recipes to tell replayed history from live updates.
 - Lossy UTF-8 line reading (Rust 5.4, #504): invalid bytes become U+FFFD as
   `String::from_utf8_lossy` replaces them, instead of closing the connection.
-- Unstable schema surfaces from the exact Rust schema crate 1.19.0 unstable
+- Unhandled draft-v2 entity cancellation as Rust 5.5 answers it (#509): a v2
+  agent without `ToolCallCanceller` or `TerminalCanceller` answers
+  `tool_call/cancel` and `terminal/cancel` with `-32601`.
+- Schema crate 1.20 type changes in the generated packages, each checked
+  against the Rust crate: maps and unknown-variant members in wire order
+  (`jsonvalue.IndexMap`), `compaction_update` status and `usage_update`
+  `_meta` as patches, order-keeping `ApplyMetaUpdate`, non-zero terminal
+  sizes, non-empty permission options, and the stricter elicitation scope
+  and multi-select item selection.
+- Unstable schema surfaces from the exact Rust schema crate 1.21.2 unstable
   artifacts:
   - v1 and v2 generated bindings in explicit import-only packages,
   - LLM providers,
-  - plan operations (markdown plans with `path`; the `file` plan type is gone),
   - session fork, with initial `configOptions` and `cursorId`,
   - session archive/unarchive (with the `session/list` archived filter),
     status, and title,
@@ -216,13 +226,16 @@ only remaining work.
   - MCP-over-ACP (session options and the request-scoped `mcp/message` mover),
   - end-turn token usage,
   - bidirectional `mcp/message` request/notification registry metadata,
-  - subagent sessions: the v1 client capability and `unstable.Initialize`,
-    `SubagentTree` with the restricted-child allowlist, single-child cancel,
-    and restore, close, and connection-loss invalidation, agent-side update
-    senders, and the v1 runtime's capability gate (#60),
   - generated proxy-chain types (`proxy/initialize` and `proxy/successor`,
     registered as `SideProxy`), whose method names `proxyrouter` uses and
     whose envelopes the cookbook proxy uses (#69).
+- Plan operations and subagent sessions, stable in v1 since schema crate
+  1.20 (Rust 5.5): the stable `schema` types, the client capabilities on
+  `acp.Capabilities`, the agent-side update senders in `agent`, and the
+  capability gate in `acp.RequireSessionUpdateCapability` and the v1 runtime
+  (#60). The v1 `SubagentTree` (restricted-child allowlist, single-child
+  cancel, and restore, close, and connection-loss invalidation) and the plan
+  projection still live in `unstable`; see the 1.20–1.21 follow-ups.
 - Session notices and compaction on the stable surfaces (#57): v1 client
   capability helpers, update constructors, `acp.SessionProjection`, and the
   agent runtime's capability gate; draft-v2 constructors and notice and
@@ -320,6 +333,51 @@ encode exactly:
 - Initial `configOptions` reach an agent through the unstable lifecycle
   requests `Install` serves; the stable dispatch does not carry them, so
   `Advertise` never announces `options` on an agent's behalf.
+
+### 5. Schema crate 1.20–1.21 follow-ups
+
+The 1.21.2 pin lands every generated type of schema crates 1.20 and 1.21, and
+`cmd/acpgen` models the Rust type changes of 1.20, each checked against the
+crate: ordered maps, the new patch fields, non-zero terminal sizes, non-empty
+permission options, and the hand-written elicitation scope and multi-select
+item rules. The SDK behavior Rust 5.5 adds is delivered: `-32601` for an
+unhandled `tool_call/cancel` or `terminal/cancel` (#509), and the v1
+subagent update senders on the stable `agent` package.
+
+Rust 5.5 changes without a Go counterpart, checked one by one:
+
+- The one-shot client and cookbook recipe no longer send `session/cancel`
+  when they decline a permission request (#510): the Go runner and recipe
+  always answered `cancelled` without it.
+- The trace viewer renders labels as plain text (#514): the Go viewer page
+  already builds every node with `textContent`.
+- Testy and `simple_agent_v2` hold prompts per idempotency key, report
+  `cancelled` before new work, and list sessions most recent first: the Go
+  example agent holds no prompt and lists no sessions.
+- Boxed v2 payloads (schema crate 1.21.1), the `IndexMap` re-export, and the
+  Clippy and documentation audit (#517) change Rust types only. The v2
+  schema's envelope validation by method and direction and its `x-state`
+  and `x-scope` hints add no Rust types either.
+
+Remaining:
+
+- The v1 `SubagentTree` and the plan projection stay in `unstable`, typed
+  with the unstable schema, although the schema stabilized subagents and plan
+  operations. The stable `IdleStateUpdate` has no `usage` (end-turn token
+  usage is still unstable), which the tree keeps for a child's outcome, and
+  the plan projection clears a session's plan on any `plan_removed`, where
+  the stable rule ignores one for an unknown plan. Moving them, as the
+  draft-v2 tree moved in 0.14.0, needs a decision on both.
+- Request-scoped elicitation IDs across a proxy (Rust #512): the reference
+  SDK's proxy forwarding rewrites the `requestId` of an `elicitation/create`
+  to the ID of the request it forwarded. `acp-go` has no forwarding helper
+  (the conductor is not ported), and the cookbook proxy recipe forwards a
+  successor request unchanged, so a request-scoped elicitation that passes
+  through a Go proxy names the proxy's request ID. It belongs with the
+  `proxy/successor` routing helper recorded under "Rust ecosystem crate
+  ports".
+- `acpv2.UpdateProjection` does not project plans. Draft-v2 `markdown` plans
+  and `plan_removed` decode as typed variants and reach update handlers.
 
 ## Guardrails
 
