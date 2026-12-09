@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. Release
 entries use [Semantic Versioning](https://semver.org/); during the `0.x`
 series, minor releases may contain breaking API changes.
 
+## Unreleased
+
+### Added
+
+- `acp.Responder`, with `acp.ResponderFrom(ctx)` and `acp.ErrAlreadyResponded`:
+  a request handler can answer its request with `Respond(value, err)` and learn
+  whether the response frame was written, as Rust's `Responder::respond` does.
+  Handlers that return their answer are unchanged; a request answered through
+  its `Responder` is not answered again when the handler returns.
+
 ## 0.15.0 - 2026-12-02
 
 The behavioral reference moves to Rust `agent-client-protocol` **5.5.1**, which
