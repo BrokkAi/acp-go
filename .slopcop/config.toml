@@ -1,0 +1,43 @@
+[check]
+# Out of the static check: only production code and its tests are checked.
+# A path here is ignored always, unless [review] non_code names it too.
+# Nothing below is embedded by the code: the one go:embed in the repository is
+# traceviewer/viewer.html, which ships and stays in the check.
+exclude = [
+  # Non-code review (also listed under [review] non_code below).
+  "docs/**",                    # design and usage guides, Markdown only; none is embedded
+  "/README.md",                 # project README
+  "/CHANGELOG.md",              # release notes written by hand
+  "/CONTRIBUTING.md",           # contributor guide
+  "/ROADMAP.md",                # roadmap and design notes
+  "/SECURITY.md",               # security policy and how to report
+  "licenses/README.md",         # how the license inventory is reviewed and regenerated
+  # Ignore always.
+  "cookbook/**",                # recipe guide: runnable Example functions and the tests of those recipes, no API
+  "examples/**",                # toy agents and clients (package main), not part of the SDK
+  "**/testdata/**",             # recorded inputs, golden files and fuzz corpora; the tests that load them stay
+  "schema/**/*_gen.go",         # acpgen output ("Code generated ... DO NOT EDIT"); the generator in cmd/acpgen stays
+  "schema/**/*_gen_test.go",    # acpgen output: generated hint and parity fixtures; hand-written schema tests stay
+  "schema/**/*.json",           # pinned upstream ACP schema.json and meta.json, data copied from the protocol release
+  "/wire_bench_test.go",        # benchmark only, no tests
+  "schema/meta_bench_test.go",  # benchmark only, no tests
+  "schema/v2/decode_bench_test.go", # benchmark only; schema/decode_bench_test.go also holds a real test and stays
+  "scripts/hintprobe/Cargo.lock", # generated lockfile of the fixture probe
+  "licenses/*.txt",             # third-party license and patent texts
+  "licenses/policy.json",       # license inventory of hashes, data read by scripts/licenses.py
+  "/LICENSE",                   # legal text
+  "/NOTICE",                    # attribution text
+  "/CODE_OF_CONDUCT.md",        # community policy, says nothing about the code
+]
+
+[review]
+# Non-code review: the reviewers read these as documentation.
+non_code = [
+  "docs/**",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/CONTRIBUTING.md",
+  "/ROADMAP.md",
+  "/SECURITY.md",
+  "licenses/README.md",
+]
