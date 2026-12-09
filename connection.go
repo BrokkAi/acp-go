@@ -56,6 +56,9 @@ func typedJSON(v any) bool {
 type outgoing struct {
 	data []byte
 	sent chan error
+	// replaced is set when the frame is not the one asked for: a response
+	// that could not be encoded was swapped for a -32603 answer.
+	replaced error
 }
 
 // Handler serves agent-to-client requests. It must honor cancellation. A
@@ -429,6 +432,7 @@ func (c *Connection) queue(ctx context.Context, build func() (any, error)) (w ou
 	if err != nil {
 		return outgoing{}, false, err
 	}
+	var replaced error
 	b, err := encodeFrame(value)
 	if err != nil {
 		p, isPacket := value.(packet)
@@ -438,6 +442,7 @@ func (c *Connection) queue(ctx context.Context, build func() (any, error)) (w ou
 		case p.Result != nil || p.Error != nil:
 			// A response that cannot be written is answered with -32603, so
 			// the request is still answered.
+			replaced = fmt.Errorf("acp: encode response: %w", err)
 			b, err = encodeFrame(packet{Version: "2.0", ID: p.ID, Error: &RPCError{Code: -32603, Message: "encode response: " + err.Error()}})
 			if err != nil {
 				return outgoing{}, true, err
@@ -451,7 +456,7 @@ func (c *Connection) queue(ctx context.Context, build func() (any, error)) (w ou
 			return outgoing{}, true, err
 		}
 	}
-	w = outgoing{data: append(b, '\n'), sent: make(chan error, 1)}
+	w = outgoing{data: append(b, '\n'), sent: make(chan error, 1), replaced: replaced}
 	select {
 	case c.writes <- w:
 		return w, true, nil
@@ -1087,34 +1092,53 @@ func (c *Connection) report(err error) {
 func (c *Connection) startRequest(p packet) {
 	ctx, cancel := context.WithCancel(c.serving)
 	generation := c.registerInbound(string(p.ID), cancel)
+	responder := &Responder{c: c, request: p}
 	c.tasks.Add(1)
 	go func() {
 		defer c.tasks.Done()
 		defer cancel()
-		response, answer := c.executeRequest(rpcctl.WithRequestID(ctx, p.ID), p)
+		response, answer := c.executeRequest(withResponder(rpcctl.WithRequestID(ctx, p.ID), responder), p)
 		c.unregisterInbound(string(p.ID), generation)
-		if !answer {
+		// A handler that answered through its Responder has answered.
+		if !answer || !responder.claim() {
 			return
 		}
-		w, _, err := c.queue(c.ctx, func() (any, error) {
-			if c.outResponse != nil {
-				result, err := c.outResponse(p.ID, p.Method, response.Result, rpcErrorOrNil(response.Error))
-				if err == nil && result != nil {
-					// A guard's rewrite need not be compact; the frame
-					// writer requires compact JSON.
-					result, err = compactJSON(result)
-				}
-				response.Result, response.Error = result, nil
-				if err != nil {
-					response.Result, response.Error = nil, errorObject(err)
-				}
-			}
-			return response, nil
-		})
-		if err == nil {
-			_ = c.awaitWrite(c.ctx, w)
-		}
+		_ = c.sendResponse(p, response)
 	}()
+}
+
+// sendResponse queues the response to request p, vetted by the outgoing
+// response guard, and waits until it is written. It returns the write's
+// error, or the connection's when it stops first, or the reason the frame
+// written was not the response asked for.
+func (c *Connection) sendResponse(p packet, response packet) error {
+	w, _, err := c.queue(c.ctx, func() (any, error) {
+		if c.outResponse != nil {
+			result, err := c.outResponse(p.ID, p.Method, response.Result, rpcErrorOrNil(response.Error))
+			if err == nil && result != nil {
+				// A guard's rewrite need not be compact; the frame
+				// writer requires compact JSON.
+				result, err = compactJSON(result)
+			}
+			response.Result, response.Error = result, nil
+			if err != nil {
+				response.Result, response.Error = nil, errorObject(err)
+			}
+		}
+		return response, nil
+	})
+	if err != nil {
+		// queue's ctx is the connection's own: report why it stopped, not
+		// the cancellation that stopping caused.
+		if closedChannel(c.ctx.Done()) {
+			return c.Err()
+		}
+		return err
+	}
+	if err := c.awaitWrite(c.ctx, w); err != nil {
+		return err
+	}
+	return w.replaced
 }
 
 type inboundCancellation struct {
@@ -1182,18 +1206,26 @@ func (c *Connection) executeRequest(ctx context.Context, p packet) (response pac
 	if errors.Is(err, rpcctl.ErrNoResponse) {
 		return packet{}, false
 	}
+	response, _ = buildResponse(p, value, err)
+	return response, true
+}
+
+// buildResponse is the response packet answering p with a handler's result or
+// error. A result that cannot be marshaled answers -32603, and marshalErr
+// says why.
+func buildResponse(p packet, value any, err error) (response packet, marshalErr error) {
 	response = packet{Version: "2.0", ID: p.ID}
 	if err != nil {
 		response.Error = errorObject(err)
-	} else {
-		response.Result, err = json.Marshal(value)
-		response.resultTyped = typedJSON(value)
-		if err != nil {
-			response.Error = &RPCError{Code: -32603, Message: err.Error()}
-			response.Result = nil
-		}
+		return response, nil
 	}
-	return response, true
+	result, err := json.Marshal(value)
+	if err != nil {
+		response.Error = &RPCError{Code: -32603, Message: err.Error()}
+		return response, err
+	}
+	response.Result, response.resultTyped = result, typedJSON(value)
+	return response, nil
 }
 
 // errorObject converts a handler or guard error to the error object answering
